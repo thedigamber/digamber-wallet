@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 284" fill="none" role="img" aria-label="Supported Blockchains Matrix">
+  <defs>
+    <linearGradient id="netBg" x1="16" y1="12" x2="1184" y2="272" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#080c14"/>
+      <stop offset="100%" stop-color="#0f1624"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="16" y="12" width="1168" height="260" rx="20" fill="url(#netBg)" stroke="#243047" stroke-width="1.5"/>
+  <text x="40" y="50" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">43 Supported Blockchains &amp; Standard BIP Derivation Paths</text>
+  <text x="1156" y="50" text-anchor="end" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">Compatible with Trust Wallet, MetaMask &amp; Phantom phrases</text>
+
+  <rect x="40" y="72" width="362" height="178" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="56" y="88" width="116" height="22" rx="11" fill="#271b0d" stroke="#c99532" stroke-opacity="0.55"/>
+  <text x="114" y="103" text-anchor="middle" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">UTXO · 3 CHAINS</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5">
+    <text x="56" y="138" fill="#f3f5f9" font-weight="700">Bitcoin (BTC)</text>
+    <text x="200" y="138" fill="#8f9bb3">m/84'/0'/0'/0/0</text>
+    <text x="56" y="170" fill="#f3f5f9" font-weight="700">Litecoin (LTC)</text>
+    <text x="200" y="170" fill="#8f9bb3">m/84'/2'/0'/0/0</text>
+    <text x="56" y="202" fill="#f3f5f9" font-weight="700">Dogecoin (DOGE)</text>
+    <text x="200" y="202" fill="#8f9bb3">m/44'/3'/0'/0/0</text>
+  </g>
+  <text x="56" y="232" fill="#6e7c96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Native SegWit Bech32 (BTC/LTC) &amp; Legacy P2PKH (DOGE)</text>
+
+  <rect x="419" y="72" width="362" height="178" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="435" y="88" width="146" height="22" rx="11" fill="#28121b" stroke="#fb3d63" stroke-opacity="0.55"/>
+  <text x="508" y="103" text-anchor="middle" fill="#fda4af" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">SOLANA &amp; TRON · L1</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5">
+    <text x="435" y="138" fill="#f3f5f9" font-weight="700">Solana (SOL)</text>
+    <text x="565" y="138" fill="#8f9bb3">m/44'/501'/0'</text>
+    <text x="435" y="164" fill="#94a3b8" font-size="11.5">+ Phantom path (m/44'/501'/0'/0') auto-scan</text>
+    <text x="435" y="198" fill="#f3f5f9" font-weight="700">TRON (TRX)</text>
+    <text x="565" y="198" fill="#8f9bb3">m/44'/195'/0'/0/0</text>
+  </g>
+  <text x="435" y="232" fill="#6e7c96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Full SPL &amp; TRC-20 token transfers + live fee quotes</text>
+
+  <rect x="798" y="72" width="362" height="178" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="814" y="88" width="152" height="22" rx="11" fill="#10251c" stroke="#22c55e" stroke-opacity="0.5"/>
+  <text x="890" y="103" text-anchor="middle" fill="#4ade80" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">EVM · 38 NETWORKS</text>
+  <text x="814" y="134" fill="#f3f5f9" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">Path: m/44'/60'/0'/0/0 · Multicall3</text>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" fill="#b4bfd4">
+    <text x="814" y="162">Ethereum · BNB Chain · Base · Arbitrum · Optimism</text>
+    <text x="814" y="185">Polygon · Avalanche · Linea · zkSync Era · Scroll</text>
+    <text x="814" y="208">Blast · Monad · HyperEVM · Berachain · Sonic · Sei</text>
+  </g>
+  <text x="814" y="232" fill="#6e7c96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">+ opBNB, Mantle, Gnosis, Celo, Ronin, Ink, Soneium &amp; more</text>
+</svg>

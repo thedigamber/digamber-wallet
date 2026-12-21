@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 364" fill="none" role="img" aria-label="Digamber Wallet Security Architecture">
+  <defs>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="572" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#101726"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="16" y="12" width="572" height="340" rx="20" fill="url(#cardBg)" stroke="#243047" stroke-width="1.5"/>
+  <circle cx="44" cy="46" r="6" fill="#fb3d63"/>
+  <text x="60" y="51" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700">On-Device Vault &amp; Signing</text>
+  <rect x="416" y="31" width="148" height="28" rx="14" fill="#28121b" stroke="#fb3d63" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="490" y="49" text-anchor="middle" fill="#fda4af" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">NEVER LEAVES DEVICE</text>
+  <text x="40" y="79" fill="#8f9bb3" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5">Browser Memory &amp; IndexedDB · Android Keystore Biometric</text>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect x="40" y="100" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="56" y="122" fill="#f3f5f9" font-size="13.5" font-weight="600">BIP-39 Entropy &amp; Standard Derivation Paths</text>
+    <text x="56" y="140" fill="#94a3b8" font-size="12">128-bit randomness via crypto.getRandomValues · Compatible with Trust Wallet, MetaMask &amp; Phantom</text>
+
+    <rect x="40" y="160" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="56" y="182" fill="#f3f5f9" font-size="13.5" font-weight="600">PBKDF2-SHA256 + AES-256-GCM Encrypted Storage</text>
+    <text x="56" y="200" fill="#94a3b8" font-size="12">600,000 PBKDF2 rounds derive encryption key; only ciphertext is stored in IndexedDB</text>
+
+    <rect x="40" y="220" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="56" y="242" fill="#f3f5f9" font-size="13.5" font-weight="600">Multi-Chain Client-Side Transaction Signing</text>
+    <text x="56" y="260" fill="#94a3b8" font-size="12">ethers v6 (EVM) · @scure/btc-signer (BTC/LTC/DOGE) · @noble/curves (SOL/TRON)</text>
+
+    <rect x="40" y="280" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="56" y="302" fill="#f3f5f9" font-size="13.5" font-weight="600">Android Biometric Keystore (WalletKeys.kt)</text>
+    <text x="56" y="320" fill="#94a3b8" font-size="12">Seals 32-byte unlock key in hardware Keystore; strictly scoped to https://wallet.digamber.in</text>
+  </g>
+
+  <rect x="612" y="12" width="572" height="340" rx="20" fill="url(#cardBg)" stroke="#243047" stroke-width="1.5"/>
+  <circle cx="640" cy="46" r="6" fill="#f3d58f"/>
+  <text x="656" y="51" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700">Hardened Network &amp; Verify Boundary</text>
+  <rect x="1008" y="31" width="152" height="28" rx="14" fill="#241c10" stroke="#c99532" stroke-opacity="0.6" stroke-width="1"/>
+  <text x="1084" y="49" text-anchor="middle" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">STRICT CSP · SELF-ONLY</text>
+  <text x="636" y="79" fill="#8f9bb3" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5">Only signed transactions &amp; public chain RPC queries go out</text>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect x="636" y="100" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="652" y="122" fill="#f3f5f9" font-size="13.5" font-weight="600">Strict Content-Security-Policy Enforcement</text>
+    <text x="652" y="140" fill="#94a3b8" font-size="12">connect-src 'self' · script-src 'self' · frame-ancestors 'none' (no-transform edge headers)</text>
+
+    <rect x="636" y="160" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="652" y="182" fill="#f3f5f9" font-size="13.5" font-weight="600">Same-Origin Blockchain Proxy Routes (/api/...)</text>
+    <text x="652" y="200" fill="#94a3b8" font-size="12">/api/rpc/&lt;id&gt; · /api/sol · /api/utxo/... · /api/tron/... · /api/prices/... · /api/logo/...</text>
+
+    <rect x="636" y="220" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="652" y="242" fill="#f3f5f9" font-size="13.5" font-weight="600">Gasless BNB Chain USDT Sponsor (/api/gasless/56)</text>
+    <text x="652" y="260" fill="#94a3b8" font-size="12">Connected Vault users transfer USDT via NodeReal MegaFuel; signature stays local</text>
+
+    <rect x="636" y="280" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
+    <text x="652" y="302" fill="#f3f5f9" font-size="13.5" font-weight="600">Byte-for-Byte Deterministic Live Verification</text>
+    <text x="652" y="320" fill="#94a3b8" font-size="12">npm run verify matches all 125 live files on wallet.digamber.in SHA-256 against this source</text>
+  </g>
+</svg>
