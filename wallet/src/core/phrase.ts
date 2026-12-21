@@ -1,7 +1,6 @@
 import { HDNodeWallet, LangEn, Mnemonic } from 'ethers';
 import { randomBytes } from './bytes';
-
-export const EVM_PATH = "m/44'/60'/0'/0/0";
+import { EVM_PATH } from './keys';
 
 const english = LangEn.wordlist();
 let wordCache: string[] | null = null;

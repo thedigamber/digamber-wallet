@@ -1,353 +1,465 @@
-import { useState } from 'react';
-import { CHAINS, chainById, explorerTx, isSupportedChain, tokenKey } from '../chain/chains';
-import { formatAmount, formatFiat, shortAddress } from '../chain/format';
-import { readRecipient } from '../chain/send';
-import { ActivityItem } from '../app/activity';
-import { copyText } from '../app/clipboard';
-import { Holding, useHoldings, useMoney } from '../app/holdings';
-import { isLinked, linkWallet } from '../app/link';
-import { Tab, useNav } from '../app/nav';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react';
+import type { Asset } from '../chain/assets';
+import { formatAmount, formatPct, shortAddress } from '../chain/format';
+import { network, txUrl } from '../chain/networks';
+import { useHoldings, type Holding } from '../app/holdings';
+import { useNav, type Tab } from '../app/nav';
 import { useWallet } from '../app/store';
-import { HexMark, ModeSwitch } from '../ui/brand';
-import { CoinIcon } from '../ui/coin';
-import { IconClock, IconCopy, IconExternal, IconGear, IconHome, IconMove, IconPlus, IconReceive, IconRefresh, IconScan, IconSend } from '../ui/icons';
-import { Btn, CircleAction, IconBtn, Notice, Row, Screen, Spinner, TopBar, cx, useToast } from '../ui/kit';
-import { VAULT_FALLBACK } from './onboarding';
+import type { ActivityItem } from '../app/activity';
+import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
+import { ModeSwitch, VAULT_FALLBACK } from '../ui/brand';
+import { IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSend, IconSliders, IconUpRight, IconVault, type Icon } from '../ui/icons';
+import { Button, Detail, Empty, IconButton, Segmented, Sheet, Skeleton, Spinner, Tag, cx } from '../ui/kit';
+import { haptic, spring } from '../ui/motion';
+import { Rolling } from '../ui/number';
+import { PULL_AT, usePull } from '../ui/pull';
+import { SkyLayers, setThemeColor, useLiveHour } from '../ui/sky';
+import { skyAt } from '../ui/skymodel';
+import { SettingsTab } from './settings';
 import { ScanSheet } from './scan';
 
-const TABS: { id: Tab; label: string; icon: typeof IconHome }[] = [
-  { id: 'home', label: 'Home', icon: IconHome },
+let homeSeen = false;
+
+const MASK = '••••••';
+
+function ChangeLine({ usd, pct, hide, money }: { usd: number | null; pct: number | null; hide: boolean; money: (n: number) => string }) {
+  if (usd === null || pct === null) return <span className="h-7" />;
+  const up = usd >= 0;
+  return (
+    <motion.span initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="glass-sky inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold text-white tnum">
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className={up ? '' : 'rotate-180'}>
+        <path d="M5 1.5 9 8H1z" fill="currentColor" />
+      </svg>
+      {hide ? MASK : money(Math.abs(usd))}
+      <span className="font-medium text-white/75">{formatPct(pct)} today</span>
+    </motion.span>
+  );
+}
+
+function SkyAction({ label, icon: I, onClick }: { label: string; icon: Icon; onClick: () => void }) {
+  return (
+    <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }} transition={spring.tap} className="group flex w-[68px] flex-col items-center gap-2">
+      <span className="glass-sky inline-flex h-[54px] w-[54px] items-center justify-center rounded-full text-white transition-colors group-hover:bg-white/25">
+        <I size={23} strokeWidth={2} />
+      </span>
+      <span className="text-[13px] font-medium text-white/90">{label}</span>
+    </motion.button>
+  );
+}
+
+export function HoldingRow({ h, index, onOpen, hide, money, priceText, animateIn }: { h: Holding; index: number; onOpen: (a: Asset) => void; hide: boolean; money: (n: number) => string; priceText: (n: number) => string; animateIn: boolean }) {
+  const n = network(h.asset.net);
+  const showTag = needsBadge(h.asset);
+  const chg = h.change24;
+  return (
+    <motion.button
+      type="button"
+      layout="position"
+      initial={animateIn ? { opacity: 0, y: 14 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={animateIn ? { ...spring.soft, delay: 0.12 + Math.min(index, 10) * 0.035 } : spring.ui}
+      whileTap={{ scale: 0.985 }}
+      onClick={() => onOpen(h.asset)}
+      className="flex w-full items-center gap-3.5 px-5 py-[11px] text-left transition-colors active:bg-raised"
+    >
+      <AssetIcon asset={h.asset} size={44} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-[16.5px] font-semibold tracking-[-0.01em]">{h.asset.symbol}</span>
+          {showTag && n && <Tag>{n.name}</Tag>}
+        </span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-3 tnum">
+          {h.price !== null ? (
+            <>
+              <span className="truncate">{priceText(h.price)}</span>
+              {chg !== null && <span className={cx('font-medium', chg > 0.005 ? 'text-up' : chg < -0.005 ? 'text-down' : 'text-ink-3')}>{formatPct(chg)}</span>}
+            </>
+          ) : (
+            <span className="truncate">{h.asset.name}</span>
+          )}
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className="block text-[16.5px] font-semibold tracking-[-0.01em] tnum">{hide ? MASK : h.usd !== null ? money(h.usd) : formatAmount(h.raw, h.asset.decimals)}</span>
+        <span className="mt-0.5 block text-[13.5px] text-ink-3 tnum">{hide ? '••••' : h.usd !== null ? formatAmount(h.raw, h.asset.decimals) : h.asset.symbol}</span>
+      </span>
+    </motion.button>
+  );
+}
+
+function RowSkeleton() {
+  return (
+    <div className="flex items-center gap-3.5 px-5 py-[11px]">
+      <Skeleton className="h-11 w-11 rounded-full" />
+      <span className="flex-1 space-y-2">
+        <Skeleton className="h-4 w-16" />
+        <Skeleton className="h-3 w-24" />
+      </span>
+      <span className="flex flex-col items-end space-y-2">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-3 w-12" />
+      </span>
+    </div>
+  );
+}
+
+function PullRing({ pull, busy }: { pull: ReturnType<typeof usePull>['pull']; busy: boolean }) {
+  const progress = useTransform(pull, [0, PULL_AT], [0, 1]);
+  const opacity = useTransform(pull, [8, 40], [0, 1]);
+  const dash = useTransform(progress, (p) => `${Math.min(1, p) * 62.8} 62.8`);
+  return (
+    <motion.div style={{ opacity }} className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+62px)] z-20 flex justify-center text-white">
+      {busy ? (
+        <Spinner size={24} />
+      ) : (
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="-rotate-90">
+          <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.4" />
+          <motion.circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" style={{ strokeDasharray: dash }} />
+        </svg>
+      )}
+    </motion.div>
+  );
+}
+
+export function HomeTab() {
+  const h = useHoldings();
+  const { prefs, setPrefs, config } = useWallet();
+  const nav = useNav();
+  const hour = useLiveHour();
+  const sky = useMemo(() => skyAt(hour), [hour]);
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollY } = useScroll({ container: ref });
+  const skyY = useTransform(scrollY, [0, 400], [0, -120]);
+  const heroOpacity = useTransform(scrollY, [0, 170], [1, 0]);
+  const heroScale = useTransform(scrollY, [0, 300], [1, 0.94]);
+  const [compact, setCompact] = useState(false);
+  const [scan, setScan] = useState(false);
+  const { pull, busy } = usePull(ref, h.refresh);
+  const animateIn = useRef(!homeSeen).current;
+  const hide = prefs.hideBalance;
+
+  useEffect(() => {
+    homeSeen = true;
+  }, []);
+
+  useEffect(() => {
+    setThemeColor(compact ? getComputedStyle(document.documentElement).getPropertyValue('--sheet').trim() || sky.top : sky.top);
+  }, [sky.top, compact]);
+
+  useMotionValueEvent(scrollY, 'change', (v) => {
+    const next = v > 210;
+    if (next !== compact) setCompact(next);
+  });
+
+  const total = h.money(h.totalUsd);
+  const dot = total.lastIndexOf('.');
+  const pct = h.change24Usd !== null && h.totalUsd - h.change24Usd > 0 ? (h.change24Usd / (h.totalUsd - h.change24Usd)) * 100 : null;
+  const openCoin = (a: Asset) => nav.push({ name: 'coin', asset: a });
+
+  return (
+    <div className="page bg-sheet">
+      <motion.div style={{ y: skyY }} className="absolute inset-x-0 top-0 h-[520px]">
+        <SkyLayers state={sky} />
+      </motion.div>
+      <PullRing pull={pull} busy={busy} />
+      <AnimatePresence>
+        {compact && (
+          <motion.header initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="glass absolute inset-x-0 top-0 z-30 pt-safe">
+            <div className="flex h-14 items-center justify-between px-5">
+              <span className="text-[15px] font-semibold text-ink-2">Total</span>
+              <span className="text-[17px] font-semibold tracking-[-0.01em] tnum">{hide ? MASK : total}</span>
+            </div>
+          </motion.header>
+        )}
+      </AnimatePresence>
+      <div ref={ref} className="scroll relative z-10">
+        <motion.div style={{ y: pull }}>
+          <header className="pt-safe text-white">
+            <div className="flex h-14 items-center justify-between px-4">
+              <ModeSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
+              <IconButton label="Scan a QR code" icon={IconScan} kind="sky" onClick={() => setScan(true)} />
+            </div>
+            <motion.div style={{ opacity: heroOpacity, scale: heroScale }} className="flex flex-col items-center px-6 pb-6 pt-7">
+              <button
+                type="button"
+                onClick={() => {
+                  haptic('tick');
+                  setPrefs({ hideBalance: !hide });
+                }}
+                aria-label={hide ? 'Show balance' : 'Hide balance'}
+                className="group flex flex-col items-center"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[14.5px] font-medium text-white/80">
+                  Total balance
+                  {hide ? <IconEyeOff size={15} /> : <IconEye size={15} className="opacity-0 transition-opacity group-hover:opacity-100" />}
+                </span>
+                <span className="mt-1.5 text-[48px] font-semibold leading-none tracking-[-0.04em] [text-shadow:0_1px_24px_rgb(0_0_0/0.12)]">
+                  {!h.ready ? (
+                    <span className="inline-block h-[1.12em] w-[5.5ch] animate-pulse rounded-xl bg-white/20 align-top" />
+                  ) : hide ? (
+                    <span className="inline-block h-[1.12em] leading-[1.12em]">{MASK}</span>
+                  ) : (
+                    <Rolling text={total} countUp={animateIn} dimFrom={dot >= 0 ? dot : undefined} />
+                  )}
+                </span>
+              </button>
+              <div className="mt-4 h-7">{h.ready && <ChangeLine usd={h.change24Usd} pct={pct} hide={hide} money={h.money} />}</div>
+            </motion.div>
+            <motion.div style={{ opacity: heroOpacity }} className="flex justify-center gap-3 px-4 pb-9">
+              <SkyAction label="Send" icon={IconSend} onClick={() => nav.push({ name: 'send' })} />
+              <SkyAction label="Receive" icon={IconReceive} onClick={() => nav.push({ name: 'receive' })} />
+              <SkyAction label="Vault" icon={IconVault} onClick={() => nav.push({ name: 'transfer' })} />
+              <SkyAction label="Scan" icon={IconScan} onClick={() => setScan(true)} />
+            </motion.div>
+          </header>
+          <section className="relative min-h-[calc(100dvh-120px)] rounded-t-[30px] bg-sheet pb-36 sheet-shadow">
+            <div className="flex items-center justify-between px-5 pb-1.5 pt-5">
+              <h2 className="text-[20px] font-semibold tracking-[-0.02em]">Coins</h2>
+              <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => nav.push({ name: 'manage' })} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-raised px-3.5 text-[14px] font-semibold text-ink hover:bg-sunken">
+                <IconSliders size={17} />
+                Manage
+              </motion.button>
+            </div>
+            {h.failed.length > 0 && h.ready && (
+              <p className="mx-5 mt-1 rounded-xl bg-warn/10 px-3.5 py-2.5 text-[13.5px] leading-[1.45] text-ink-2">
+                Some networks did not answer. Balances on {h.failed.map((id) => network(id)?.name || id).join(', ')} may be out of date.
+              </p>
+            )}
+            <div className="mt-1">
+              {!h.ready
+                ? Array.from({ length: 6 }, (_, i) => <RowSkeleton key={i} />)
+                : h.holdings.map((x, i) => <HoldingRow key={x.key} h={x} index={i} onOpen={openCoin} hide={hide} money={h.money} priceText={h.priceText} animateIn={animateIn} />)}
+            </div>
+            {h.ready && h.holdings.length === 0 && (
+              <Empty icon={IconPlus} title="No coins on the list" action={<Button size="md" full={false} onClick={() => nav.push({ name: 'manage' })}>Add coins</Button>}>
+                Pick the coins you want to see here.
+              </Empty>
+            )}
+            {h.ready && h.holdings.length > 0 && (
+              <div className="flex justify-center pt-5">
+                <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={() => nav.push({ name: 'manage' })} className="inline-flex h-11 items-center gap-2 rounded-full px-5 text-[15px] font-semibold text-ink-2 hover:bg-raised">
+                  <IconPlus size={18} />
+                  Add more coins
+                </motion.button>
+              </div>
+            )}
+          </section>
+        </motion.div>
+      </div>
+      <ScanSheet open={scan} onClose={() => setScan(false)} />
+    </div>
+  );
+}
+
+const KIND_LABEL: Record<ActivityItem['kind'], string> = { sent: 'Sent', received: 'Received', toVault: 'To Vault', fromVault: 'From Vault' };
+
+function dayLabel(at: number): string {
+  const d = new Date(at);
+  const today = new Date();
+  const y = new Date();
+  y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+}
+
+function itemAsset(i: ActivityItem): Asset {
+  return { net: i.net, address: i.asset.endsWith(':native') ? null : i.asset.slice(i.asset.indexOf(':') + 1), symbol: i.symbol, name: i.symbol, decimals: i.decimals, icon: i.icon ?? undefined };
+}
+
+export function ActivityRow({ item, onOpen, hide }: { item: ActivityItem; onOpen: (id: string) => void; hide: boolean }) {
+  const out = item.kind === 'sent' || item.kind === 'toVault';
+  const a = useMemo(() => itemAsset(item), [item]);
+  const n = network(item.net);
+  return (
+    <motion.button type="button" layout="position" whileTap={{ scale: 0.985 }} onClick={() => onOpen(item.id)} className="flex w-full items-center gap-3.5 px-5 py-3 text-left active:bg-raised">
+      <span className="relative">
+        <AssetIcon asset={a} size={42} badge={false} />
+        <span className={cx('absolute -bottom-1 -right-1 inline-flex h-[20px] w-[20px] items-center justify-center rounded-full ring-2 ring-sheet', out ? 'bg-cta text-cta-ink' : 'bg-up text-white')}>
+          {out ? <IconUpRight size={12} strokeWidth={2.6} /> : <IconDownLeft size={12} strokeWidth={2.6} />}
+        </span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold tracking-[-0.01em]">{KIND_LABEL[item.kind]}</span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-3">
+          {item.status === 'pending' ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-warn">
+              <Spinner size={12} />
+              Pending
+            </span>
+          ) : item.status === 'failed' ? (
+            <span className="font-medium text-down">Failed</span>
+          ) : item.counterparty ? (
+            <span className="truncate">{out ? 'To' : 'From'} {shortAddress(item.counterparty)}</span>
+          ) : (
+            <span className="truncate">{n?.name}</span>
+          )}
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className={cx('block text-[16px] font-semibold tnum', out ? '' : 'text-up')}>
+          {hide ? '••••' : `${out ? '−' : '+'}${formatAmount(BigInt(item.amount), item.decimals)}`}
+        </span>
+        <span className="mt-0.5 block text-[13.5px] text-ink-3">{item.symbol}</span>
+      </span>
+    </motion.button>
+  );
+}
+
+export function ItemSheet({ item, onClose }: { item: ActivityItem | null; onClose: () => void }) {
+  const { prefs } = useWallet();
+  const n = item ? network(item.net) : null;
+  const out = item ? item.kind === 'sent' || item.kind === 'toVault' : false;
+  return (
+    <Sheet open={Boolean(item)} onClose={onClose} title={item ? KIND_LABEL[item.kind] : ''}>
+      {item && n && (
+        <div>
+          <div className="flex flex-col items-center pb-4 pt-2">
+            <AssetIcon asset={itemAsset(item)} size={56} badge={false} />
+            <p className={cx('mt-3 text-[30px] font-semibold tracking-[-0.03em] tnum', out ? '' : 'text-up')}>
+              {prefs.hideBalance ? '••••' : `${out ? '−' : '+'}${formatAmount(BigInt(item.amount), item.decimals)}`} <span className="text-ink-3">{item.symbol}</span>
+            </p>
+            <p className="mt-1 text-[14px] text-ink-3">{new Date(item.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+          </div>
+          <div className="divide-y divide-line rounded-2xl bg-raised px-4">
+            <Detail label="Status">
+              <span className={cx(item.status === 'done' ? 'text-up' : item.status === 'failed' ? 'text-down' : 'text-warn')}>{item.status === 'done' ? 'Completed' : item.status === 'failed' ? 'Failed' : 'Pending'}</span>
+            </Detail>
+            <Detail label="Network">
+              <span className="inline-flex items-center gap-2">
+                <NetBadge net={n.id} size={18} className="ring-0" />
+                {n.name}
+              </span>
+            </Detail>
+            {item.counterparty && (
+              <Detail label={out ? 'To' : 'From'}>
+                <span className="mono-addr text-[13.5px]">{shortAddress(item.counterparty, 10, 8)}</span>
+              </Detail>
+            )}
+            {item.gasless && <Detail label="Network fee">Paid by Digamber</Detail>}
+          </div>
+          {item.hash && (
+            <a href={txUrl(n, item.hash)} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-raised text-[15.5px] font-semibold hover:bg-sunken">
+              View on explorer
+              <IconExternal size={17} />
+            </a>
+          )}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+export function ActivityTab() {
+  const h = useHoldings();
+  const { prefs } = useWallet();
+  const [filter, setFilter] = useState<'all' | 'out' | 'in'>('all');
+  const [open, setOpen] = useState<string | null>(null);
+  const items = h.activity.filter((i) => (filter === 'all' ? true : filter === 'out' ? i.kind === 'sent' || i.kind === 'toVault' : i.kind === 'received' || i.kind === 'fromVault'));
+  const groups: Array<{ day: string; items: ActivityItem[] }> = [];
+  for (const i of items) {
+    const d = dayLabel(i.at);
+    const last = groups[groups.length - 1];
+    if (last && last.day === d) last.items.push(i);
+    else groups.push({ day: d, items: [i] });
+  }
+  return (
+    <div className="page bg-sheet">
+      <div className="scroll">
+        <div className="pt-safe">
+          <div className="h-3" />
+        </div>
+        <div className="flex items-end justify-between px-5 pb-3 pt-6">
+          <h1 className="text-[32px] font-semibold leading-none tracking-[-0.03em]">Activity</h1>
+        </div>
+        <div className="px-5 pb-2">
+          <Segmented
+            id="activity-filter"
+            value={filter}
+            onChange={setFilter}
+            className="w-full"
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'out', label: 'Sent' },
+              { value: 'in', label: 'Received' },
+            ]}
+          />
+        </div>
+        {groups.length === 0 ? (
+          <Empty icon={IconClock} title="Nothing here yet">
+            Coins you send and receive with this wallet show up here.
+          </Empty>
+        ) : (
+          groups.map((g) => (
+            <section key={g.day} className="pt-3">
+              <h2 className="px-5 pb-1 text-[13.5px] font-semibold text-ink-3">{g.day}</h2>
+              {g.items.map((i) => (
+                <ActivityRow key={i.id} item={i} onOpen={setOpen} hide={prefs.hideBalance} />
+              ))}
+            </section>
+          ))
+        )}
+        <div className="h-36" />
+      </div>
+      <ItemSheet item={h.activity.find((i) => i.id === open) ?? null} onClose={() => setOpen(null)} />
+    </div>
+  );
+}
+
+const TABS: Array<{ id: Tab; label: string; icon: Icon }> = [
+  { id: 'home', label: 'Wallet', icon: IconHome },
   { id: 'activity', label: 'Activity', icon: IconClock },
   { id: 'settings', label: 'Settings', icon: IconGear },
 ];
 
-function useGlide(index: number) {
-  const [state, setState] = useState({ index, prev: index });
-  if (state.index !== index) setState({ index, prev: state.index });
-  const forward = index >= state.prev;
-  const edge = (n: number) => `calc(${n} * 100% / ${TABS.length} + (100% / ${TABS.length} - 32px) / 2)`;
-  return {
-    left: edge(index),
-    right: edge(TABS.length - 1 - index),
-    transitionDuration: forward ? '360ms, 220ms' : '220ms, 360ms',
-  };
-}
-
-export function BottomNav() {
-  const { tab, setTab } = useNav();
-  const glide = useGlide(Math.max(0, TABS.findIndex((t) => t.id === tab)));
+function TabBar({ tab, onTab, pending }: { tab: Tab; onTab: (t: Tab) => void; pending: number }) {
   return (
-    <nav aria-label="Main" className="sticky bottom-0 z-20 border-t border-line bg-bg pb-safe">
-      <span aria-hidden="true" className="nav-glide absolute -top-px h-0.5 rounded-full bg-brass" style={glide} />
-      <ul className="flex">
+    <nav aria-label="Main" className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(env(safe-area-inset-bottom)+14px)]">
+      <div className="glass pointer-events-auto flex items-center gap-1 rounded-full p-1.5">
         {TABS.map((t) => {
-          const on = tab === t.id;
-          const I = t.icon;
+          const active = t.id === tab;
           return (
-            <li key={t.id} className="flex-1">
-              <button
-                type="button"
-                onClick={() => setTab(t.id)}
-                aria-current={on ? 'page' : undefined}
-                className={cx('flex h-16 w-full flex-col items-center justify-center gap-1 text-[12px] font-medium', on ? 'text-fg' : 'text-subtle hover:text-muted')}
-              >
-                <I size={22} strokeWidth={on ? 2.1 : 1.8} />
-                {t.label}
-              </button>
-            </li>
+            <motion.button
+              key={t.id}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              whileTap={{ scale: 0.92 }}
+              onClick={() => {
+                if (!active) haptic('tick');
+                onTab(t.id);
+              }}
+              className={cx('relative flex h-[52px] w-[84px] flex-col items-center justify-center gap-0.5 rounded-full text-[11.5px] font-semibold transition-colors', active ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}
+            >
+              {active && <motion.span layoutId="tab-pill" transition={spring.ui} className="absolute inset-0 rounded-full bg-raised" />}
+              <span className="relative">
+                <t.icon size={22} strokeWidth={active ? 2.1 : 1.8} />
+                {t.id === 'activity' && pending > 0 && <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-warn ring-2 ring-sheet" />}
+              </span>
+              <span className="relative">{t.label}</span>
+            </motion.button>
           );
         })}
-      </ul>
+      </div>
     </nav>
   );
 }
 
-export function PlainHeader({ title }: { title: string }) {
+export function Tabs() {
+  const { tab, setTab } = useNav();
+  const h = useHoldings();
+  const pending = h.activity.filter((i) => i.status === 'pending').length;
+  const [firstTab] = useState(tab);
+  const [switched, setSwitched] = useState(false);
+  if (!switched && tab !== firstTab) setSwitched(true);
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center bg-bg px-5 pt-safe">
-      <h1 className="text-[20px] font-semibold tracking-[-0.01em]">{title}</h1>
-    </header>
-  );
-}
-
-function when(at: number): string {
-  const d = new Date(at);
-  const today = new Date();
-  const time = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-  if (d.toDateString() === today.toDateString()) return `Today, ${time}`;
-  const y = new Date(today);
-  y.setDate(today.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return `Yesterday, ${time}`;
-  return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })}, ${time}`;
-}
-
-export function itemTitle(i: ActivityItem): string {
-  if (i.kind === 'toVault') return 'Moved to Vault';
-  if (i.kind === 'fromVault') return 'Moved from Vault';
-  return `${i.kind === 'sent' ? 'Sent' : 'Received'} ${i.symbol}`;
-}
-
-function itemSign(i: ActivityItem): string {
-  return i.kind === 'sent' || i.kind === 'toVault' ? '-' : '+';
-}
-
-export function ActivityRow({ item, onOpen }: { item: ActivityItem; onOpen: () => void }) {
-  const out = item.kind === 'sent' || item.kind === 'toVault';
-  const vault = item.kind === 'toVault' || item.kind === 'fromVault';
-  const I = vault ? IconMove : out ? IconSend : IconReceive;
-  const amount = formatAmount(BigInt(item.amount), item.decimals, { stable: item.symbol === 'USDT' || item.symbol === 'USDC' });
-  return (
-    <li>
-      <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface">
-        <span className={cx('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full', vault ? 'bg-vault/12 text-vault-fg' : 'bg-surface-2 text-muted')}>
-          <I size={19} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{itemTitle(item)}</span>
-          <span className="flex items-center gap-2 text-[13px] text-subtle">
-            {item.status === 'pending' && <span className="font-medium text-brass">Pending</span>}
-            {item.status === 'failed' && <span className="font-medium text-bad">Failed</span>}
-            <span className="truncate">{when(item.at)}</span>
-          </span>
-        </span>
-        <span className={cx('tnum shrink-0 text-right text-[15px] font-semibold', item.status === 'failed' ? 'text-subtle line-through' : out ? 'text-fg' : 'text-ok')}>
-          {itemSign(item)}
-          {amount} <span className="font-medium text-muted">{item.symbol}</span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
-export function ItemScreen({ id }: { id: string }) {
-  const { back } = useNav();
-  const { activity } = useHoldings();
-  const toast = useToast();
-  const item = activity.find((i) => i.id === id);
-  if (!item) {
-    return (
-      <Screen>
-        <TopBar title="Details" onBack={back} />
-        <p className="px-5 pt-8 text-center text-[15px] text-muted">This item is no longer in your activity.</p>
-      </Screen>
-    );
-  }
-  const chain = chainById(item.chainId);
-  const amount = formatAmount(BigInt(item.amount), item.decimals, { stable: item.symbol === 'USDT' || item.symbol === 'USDC', max: 8 });
-  const status = item.status === 'pending' ? 'Pending' : item.status === 'failed' ? 'Failed' : 'Completed';
-  const partyLabel = item.kind === 'sent' ? 'To' : item.kind === 'received' ? 'From' : null;
-  return (
-    <Screen>
-      <TopBar title={itemTitle(item)} onBack={back} />
-      <div className="px-5 pt-4 pb-6">
-        <p className={cx('tnum text-[30px] font-semibold tracking-[-0.01em]', item.status === 'failed' && 'text-subtle line-through')}>
-          {itemSign(item)}
-          {amount} <span className="text-[20px] font-medium text-muted">{item.symbol}</span>
-        </p>
-        <div className="mt-5 divide-y divide-line border-y border-line">
-          <Row label="Status">
-            <span className={cx(item.status === 'pending' && 'text-brass', item.status === 'failed' && 'text-bad', item.status === 'done' && 'text-ok')}>{status}</span>
-          </Row>
-          <Row label="Network">{chain.name}</Row>
-          <Row label="Date">{when(item.at)}</Row>
-          {partyLabel && item.counterparty && (
-            <Row label={partyLabel}>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 font-mono text-[14px] hover:text-brass"
-                onClick={async () => toast.show((await copyText(item.counterparty || '')) ? 'Address copied' : 'Copy failed')}
-              >
-                {shortAddress(item.counterparty, 8, 6)}
-                <IconCopy size={15} />
-              </button>
-            </Row>
-          )}
-          {(item.kind === 'sent' || item.kind === 'toVault') && <Row label="Network fee">{item.gasless ? 'Free' : 'Paid in ' + chain.native.symbol}</Row>}
-        </div>
-        {item.hash && (
-          <a href={explorerTx(item.chainId, item.hash)} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-4 text-[15px] font-semibold hover:bg-surface-3">
-            View on {new URL(chain.explorer).hostname.replace(/^www\./, '')}
-            <IconExternal size={17} />
-          </a>
-        )}
-      </div>
-    </Screen>
-  );
-}
-
-function CoinRow({ h, onOpen }: { h: Holding; onOpen: () => void }) {
-  const { fiat } = useHoldings();
-  const { currency } = useMoney();
-  const stable = h.token.symbol === 'USDT' || h.token.symbol === 'USDC';
-  return (
-    <li>
-      <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface">
-        <CoinIcon token={h.token} size={40} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15.5px] font-semibold">{h.token.symbol}</span>
-          <span className="block truncate text-[13px] text-subtle">{chainById(h.token.chainId).name}</span>
-        </span>
-        <span className="shrink-0 text-right">
-          <span className="tnum block text-[15.5px] font-semibold">{formatAmount(h.raw, h.token.decimals, { stable })}</span>
-          <span className="tnum block text-[13px] text-subtle">{h.usd === null ? '' : formatFiat(fiat(h.usd), currency)}</span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
-function LinkCard() {
-  const { session, refreshMe } = useWallet();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  return (
-    <section className="mx-5 mt-6 rounded-xl bg-surface p-4">
-      <h2 className="text-[15px] font-semibold">Connect this wallet to your Vault</h2>
-      <p className="mt-1 text-[14px] leading-[1.5] text-muted">Then USDT moves between your Vault and this wallet on BNB Chain without fees.</p>
-      <Btn
-        small
-        kind="line"
-        className="mt-3 w-auto px-4"
-        loading={busy}
-        onClick={async () => {
-          if (!session) return;
-          setBusy(true);
-          try {
-            await linkWallet(session.wallet);
-            await refreshMe();
-            toast.show('Wallet connected to your Vault');
-          } catch (e) {
-            toast.show(e instanceof Error ? e.message : 'Could not connect. Try again.');
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        Connect wallet
-      </Btn>
-    </section>
-  );
-}
-
-function HomeTab() {
-  const { session, me, config } = useWallet();
-  const { push } = useNav();
-  const toast = useToast();
-  const { ready, loading, visible, totalUsd, networksUsed, failedChains, fiat, refresh } = useHoldings();
-  const { currency } = useMoney();
-  const [scanning, setScanning] = useState(false);
-  const address = session?.address || '';
-  const linked = isLinked(me?.links, address);
-  return (
-    <div className="flex-1">
-      <header className="sticky top-0 z-20 grid h-14 grid-cols-[44px_1fr_44px] items-center bg-bg px-3 pt-safe">
-        <HexMark size={28} />
-        <div className="flex justify-center">
-          <ModeSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
-        </div>
-        <IconBtn label="Scan a QR code" icon={IconScan} onClick={() => setScanning(true)} />
-      </header>
-
-      <section className="px-5 pt-5" aria-label="Balance">
-        <div className="flex items-center gap-2 text-[14px] text-muted">
-          <span>Main wallet</span>
-          <button
-            type="button"
-            onClick={async () => toast.show((await copyText(address)) ? 'Address copied' : 'Copy failed')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 font-mono text-[13px] text-subtle hover:bg-surface-2 hover:text-fg"
-            aria-label={`Copy wallet address ${address}`}
-          >
-            {shortAddress(address)}
-            <IconCopy size={15} />
-          </button>
-        </div>
-        <p className="tnum mt-1 text-[36px] font-semibold leading-tight tracking-[-0.02em]" aria-live="polite">
-          {ready ? formatFiat(fiat(totalUsd), currency) : <span className="inline-block h-9 w-40 animate-pulse rounded-lg bg-surface-2 align-middle" aria-label="Loading balance" />}
-        </p>
-        <p className="mt-1 text-[13.5px] text-subtle">{ready && networksUsed > 0 ? `Across ${networksUsed} of ${CHAINS.length} networks` : `${CHAINS.length} networks, one address`}</p>
-        <div className="mt-6 flex justify-between px-2">
-          <CircleAction label="Receive" icon={IconReceive} primary onClick={() => push({ name: 'receive' })} />
-          <CircleAction label="Send" icon={IconSend} onClick={() => push({ name: 'send' })} />
-          <CircleAction label="Vault" icon={IconMove} onClick={() => push({ name: 'transfer' })} />
-        </div>
-      </section>
-
-      {me?.signedIn && !linked && <LinkCard />}
-
-      <section className="mt-7" aria-labelledby="coins-title">
-        <div className="flex items-center justify-between px-5">
-          <h2 id="coins-title" className="text-[16px] font-semibold">
-            Coins
-          </h2>
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => refresh()} aria-label="Refresh balances" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-subtle hover:bg-surface-2 hover:text-fg">
-              {loading ? <Spinner size={17} /> : <IconRefresh size={18} />}
-            </button>
-            <button type="button" onClick={() => push({ name: 'addToken' })} className="inline-flex h-10 items-center gap-1 rounded-lg px-2.5 text-[14px] font-semibold text-brass hover:bg-surface-2">
-              <IconPlus size={17} strokeWidth={2.2} />
-              Add token
-            </button>
-          </div>
-        </div>
-        {failedChains.length > 0 && (
-          <div className="px-5 pt-2">
-            <Notice tone="warn">Balances on {failedChains.map((id) => chainById(id).name).join(', ')} could not load. They will try again shortly.</Notice>
-          </div>
-        )}
-        <ul className="mt-1 pb-4">
-          {visible.map((h) => (
-            <CoinRow key={tokenKey(h.token)} h={h} onOpen={() => push({ name: 'coin', key: tokenKey(h.token) })} />
-          ))}
-        </ul>
-      </section>
-
-      <ScanSheet
-        open={scanning}
-        onClose={() => setScanning(false)}
-        onText={(text) => {
-          setScanning(false);
-          const r = readRecipient(text);
-          if (!r) {
-            toast.show('This QR code is not a wallet address.');
-            return;
-          }
-          push({ name: 'send', to: r.address, key: r.chainId && isSupportedChain(r.chainId) ? tokenKey(chainById(r.chainId).native) : undefined });
-        }}
-      />
-    </div>
-  );
-}
-
-function ActivityTab() {
-  const { activity } = useHoldings();
-  const { push } = useNav();
-  return (
-    <div className="flex-1">
-      <PlainHeader title="Activity" />
-      {activity.length ? (
-        <ul className="pb-4">
-          {activity.map((i) => (
-            <ActivityRow key={i.id} item={i} onOpen={() => push({ name: 'item', id: i.id })} />
-          ))}
-        </ul>
-      ) : (
-        <div className="px-5 pt-16 text-center">
-          <p className="text-[16px] font-semibold">No activity yet.</p>
-          <p className="mt-1 text-[14.5px] text-muted">Coins you send and receive show up here.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function Tabs({ settings }: { settings: React.ReactNode }) {
-  const { tab } = useNav();
-  return (
-    <div className="flex min-h-[100dvh] flex-col">
-      {tab === 'home' && <HomeTab />}
-      {tab === 'activity' && <ActivityTab />}
-      {tab === 'settings' && settings}
-      <BottomNav />
+    <div className="absolute inset-0">
+      <AnimatePresence>
+        <motion.div key={tab} className="absolute inset-0" initial={switched || tab !== firstTab ? { opacity: 0, scale: 0.985 } : false} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
+          {tab === 'home' ? <HomeTab /> : tab === 'activity' ? <ActivityTab /> : <SettingsTab />}
+        </motion.div>
+      </AnimatePresence>
+      <TabBar tab={tab} onTab={setTab} pending={pending} />
     </div>
   );
 }

@@ -1,0 +1,229 @@
+import { HDNodeWallet, Interface, Transaction, getAddress, isAddress, toQuantity, type TransactionRequest } from 'ethers';
+import type { Asset } from './assets';
+import { assetKey } from './assets';
+import { evmNetwork, type EvmNetwork } from './networks';
+import { gaslessProvider, provider } from './rpc';
+import { SendError, type SendPlan } from './types';
+
+const ORACLES: Record<NonNullable<EvmNetwork['l1Fee']>, string> = {
+  op: '0x420000000000000000000000000000000000000F',
+  scroll: '0x5300000000000000000000000000000000000002',
+};
+const oracle = new Interface(['function getL1Fee(bytes _data) view returns (uint256)']);
+
+const multicall = new Interface([
+  'function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[] returnData)',
+  'function getEthBalance(address addr) view returns (uint256 balance)',
+]);
+
+export const erc20 = new Interface([
+  'function balanceOf(address owner) view returns (uint256)',
+  'function decimals() view returns (uint8)',
+  'function symbol() view returns (string)',
+  'function name() view returns (string)',
+  'function transfer(address to, uint256 amount) returns (bool)',
+]);
+
+export interface EvmData {
+  request: TransactionRequest;
+}
+
+function net(chainId: number): EvmNetwork {
+  const n = evmNetwork(chainId);
+  if (!n) throw new SendError('FAILED', 'This network is not supported.');
+  return n;
+}
+
+export async function evmBalances(chainId: number, owner: string, assets: Asset[]): Promise<Map<string, bigint>> {
+  const n = net(chainId);
+  const out = new Map<string, bigint>();
+  const CHUNK = 120;
+  for (let i = 0; i < assets.length; i += CHUNK) {
+    const part = assets.slice(i, i + CHUNK);
+    const calls = part.map((a) =>
+      a.address
+        ? { target: a.address, allowFailure: true, callData: erc20.encodeFunctionData('balanceOf', [owner]) }
+        : { target: n.multicall, allowFailure: true, callData: multicall.encodeFunctionData('getEthBalance', [owner]) },
+    );
+    let results: Array<{ success: boolean; returnData: string }>;
+    try {
+      const raw = await provider(chainId).call({ to: n.multicall, data: multicall.encodeFunctionData('aggregate3', [calls]) });
+      [results] = multicall.decodeFunctionResult('aggregate3', raw) as unknown as [Array<{ success: boolean; returnData: string }>];
+    } catch {
+      results = await Promise.all(
+        part.slice(0, 40).map(async (a) => {
+          try {
+            if (!a.address) return { success: true, returnData: '0x' + (await provider(chainId).getBalance(owner)).toString(16).padStart(64, '0') };
+            return { success: true, returnData: await provider(chainId).call({ to: a.address, data: erc20.encodeFunctionData('balanceOf', [owner]) }) };
+          } catch {
+            return { success: false, returnData: '0x' };
+          }
+        }),
+      );
+      if (results.every((r) => !r.success)) throw new Error('Network did not answer');
+    }
+    results.forEach((r, k) => {
+      if (!r.success || !r.returnData || r.returnData.length < 66) return;
+      try {
+        out.set(assetKey(part[k]), BigInt(r.returnData.slice(0, 66)));
+      } catch {
+        return;
+      }
+    });
+  }
+  if (assets.some((a) => !a.address) && !out.has(`${chainId}:native`)) {
+    out.set(`${chainId}:native`, await provider(chainId).getBalance(owner));
+  }
+  return out;
+}
+
+const clean = (s: string, max: number) => s.replace(/[^\p{L}\p{N} ._$-]/gu, '').trim().slice(0, max);
+
+export async function evmReadToken(chainId: number, address: string): Promise<Asset> {
+  const n = net(chainId);
+  if (!isAddress(address)) throw new Error('This is not a valid token contract address.');
+  const target = getAddress(address);
+  const p = provider(chainId);
+  const code = await p.getCode(target);
+  if (!code || code === '0x') throw new Error(`No token contract was found at this address on ${n.name}.`);
+  const calls = ['decimals', 'symbol', 'name'].map((fn) => ({ target, allowFailure: true, callData: erc20.encodeFunctionData(fn, []) }));
+  const raw = await p.call({ to: n.multicall, data: multicall.encodeFunctionData('aggregate3', [calls]) });
+  const [results] = multicall.decodeFunctionResult('aggregate3', raw) as unknown as [Array<{ success: boolean; returnData: string }>];
+  const pick = (i: number, fn: string): unknown => {
+    const r = results[i];
+    if (!r || !r.success || r.returnData === '0x') return null;
+    try {
+      return erc20.decodeFunctionResult(fn, r.returnData)[0];
+    } catch {
+      return null;
+    }
+  };
+  const decimals = Number(pick(0, 'decimals'));
+  const symbol = clean(String(pick(1, 'symbol') ?? ''), 16);
+  const name = clean(String(pick(2, 'name') ?? ''), 48);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36 || !symbol) throw new Error('This contract does not look like a token.');
+  return { net: n.id, address: target, symbol, name: name || symbol, decimals, custom: true };
+}
+
+function baseRequest(asset: Asset, chainId: number, from: string, to: string, amount: bigint): TransactionRequest {
+  if (asset.address) return { from, to: asset.address, value: 0n, data: erc20.encodeFunctionData('transfer', [to, amount]), chainId };
+  return { from, to, value: amount, data: '0x', chainId };
+}
+
+async function estimateGas(asset: Asset, chainId: number, req: TransactionRequest, to: string): Promise<bigint> {
+  const p = provider(chainId);
+  if (!asset.address) {
+    const code = await p.getCode(to);
+    if (!code || code === '0x') {
+      const n = net(chainId);
+      if (!n.l1Fee && !['42161', '324', '2741', '5000', '33139'].includes(n.id)) return 21000n;
+    }
+  }
+  const est = await p.estimateGas({ from: req.from, to: req.to, value: req.value, data: req.data });
+  return (est * 125n) / 100n;
+}
+
+async function l1Fee(n: EvmNetwork, req: TransactionRequest): Promise<bigint> {
+  if (!n.l1Fee) return 0n;
+  const unsigned = Transaction.from({
+    type: req.type === 0 ? 0 : 2,
+    chainId: n.chainId,
+    nonce: Number(req.nonce ?? 0),
+    to: req.to as string,
+    value: req.value as bigint,
+    data: req.data as string,
+    gasLimit: req.gasLimit as bigint,
+    ...(req.type === 0 ? { gasPrice: req.gasPrice as bigint } : { maxFeePerGas: req.maxFeePerGas as bigint, maxPriorityFeePerGas: req.maxPriorityFeePerGas as bigint }),
+  }).unsignedSerialized;
+  try {
+    const out = await provider(n.chainId).call({ to: ORACLES[n.l1Fee], data: oracle.encodeFunctionData('getL1Fee', [unsigned]) });
+    return (BigInt(out) * 13n) / 10n;
+  } catch {
+    return 0n;
+  }
+}
+
+async function sponsorFor(req: TransactionRequest, gas: bigint): Promise<string | null> {
+  try {
+    const res = (await gaslessProvider(56).send('pm_isSponsorable', [
+      { to: req.to, from: req.from, value: toQuantity((req.value as bigint) ?? 0n), data: req.data || '0x', gas: toQuantity(gas) },
+    ])) as { sponsorable?: boolean; sponsorName?: string } | null;
+    if (res && res.sponsorable) return res.sponsorName || 'Digamber';
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function evmPlan(opts: { asset: Asset; from: string; to: string; amount: bigint; allowGasless: boolean }): Promise<SendPlan> {
+  const { asset, from, to, amount } = opts;
+  const n = net(Number(asset.net));
+  const p = provider(n.chainId);
+  const base = baseRequest(asset, n.chainId, from, to, amount);
+  const [gasLimit, nativeBalance] = await Promise.all([estimateGas(asset, n.chainId, base, to), p.getBalance(from)]);
+
+  if (n.chainId === 56 && opts.allowGasless && asset.address) {
+    const sponsor = await sponsorFor(base, gasLimit);
+    if (sponsor) {
+      const nonce = await gaslessProvider(56).getTransactionCount(from, 'pending');
+      const request: TransactionRequest = { ...base, type: 0, gasPrice: 0n, gasLimit, nonce };
+      return { asset, from, to, amount, nativeBalance, fee: { gasless: true, sponsor, typical: 0n, max: 0n }, note: null, data: { request } satisfies EvmData };
+    }
+  }
+
+  const [nonce, block, gasPriceHex, tipHex] = await Promise.all([
+    p.getTransactionCount(from, 'pending'),
+    p.getBlock('latest'),
+    p.send('eth_gasPrice', []) as Promise<string>,
+    n.legacyGas ? Promise.resolve(null) : (p.send('eth_maxPriorityFeePerGas', []) as Promise<string>).catch(() => null),
+  ]);
+  const gasPrice = BigInt(gasPriceHex);
+  const baseFee = block?.baseFeePerGas ?? null;
+
+  if (n.legacyGas || baseFee === null) {
+    const request: TransactionRequest = { ...base, type: 0, gasPrice, gasLimit, nonce };
+    const extra = await l1Fee(n, request);
+    const cost = gasLimit * gasPrice + extra;
+    return { asset, from, to, amount, nativeBalance, fee: { gasless: false, sponsor: null, typical: cost, max: cost }, note: null, data: { request } satisfies EvmData };
+  }
+
+  let tip = tipHex !== null ? BigInt(tipHex) : gasPrice > baseFee ? gasPrice - baseFee : 0n;
+  if (tip > gasPrice) tip = gasPrice;
+  const maxFeePerGas = baseFee * 2n + tip;
+  const request: TransactionRequest = { ...base, type: 2, maxFeePerGas, maxPriorityFeePerGas: tip, gasLimit, nonce };
+  const extra = await l1Fee(n, request);
+  return {
+    asset,
+    from,
+    to,
+    amount,
+    nativeBalance,
+    fee: { gasless: false, sponsor: null, typical: gasLimit * (baseFee + tip) + extra, max: gasLimit * maxFeePerGas + extra },
+    note: null,
+    data: { request } satisfies EvmData,
+  };
+}
+
+export async function evmSend(wallet: HDNodeWallet, plan: SendPlan): Promise<string> {
+  if (getAddress(wallet.address) !== getAddress(plan.from)) throw new SendError('FAILED', 'This wallet cannot sign for that address.');
+  const { request } = plan.data as EvmData;
+  const signed = await wallet.signTransaction(request);
+  const hash = Transaction.from(signed).hash as string;
+  const target = plan.fee.gasless ? gaslessProvider(56) : provider(Number(plan.asset.net));
+  try {
+    await target.send('eth_sendRawTransaction', [signed]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (/already known|known transaction/i.test(msg)) return hash;
+    if (/insufficient funds/i.test(msg)) throw new SendError('NO_GAS', 'There is not enough balance to pay the network fee.');
+    if (/nonce too low/i.test(msg)) throw new SendError('FAILED', 'Another payment from this wallet went out first. Check your activity and try again.');
+    throw new SendError('FAILED', 'The network did not accept this payment. Nothing was sent. Try again in a moment.');
+  }
+  return hash;
+}
+
+export async function evmStatus(chainId: number, hash: string): Promise<'pending' | 'done' | 'failed'> {
+  const r = await provider(chainId).getTransactionReceipt(hash);
+  if (!r) return 'pending';
+  return r.status === 1 ? 'done' : 'failed';
+}

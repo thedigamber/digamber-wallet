@@ -1,71 +1,101 @@
-import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { Icon, IconBack, IconClose, IconInfo, IconWarn } from './icons';
+import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useDragControls, useMotionValue, useTransform, animate } from 'motion/react';
+import { IconBack, IconCheck, IconClose, IconCopy, IconInfo, IconWarn, type Icon } from './icons';
+import { haptic, spring } from './motion';
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
 }
 
+export function appRoot(): HTMLElement {
+  return document.getElementById('root') ?? document.body;
+}
+
 export function Spinner({ size = 20, className = '' }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" className={cx('animate-spin', className)} aria-hidden="true">
-      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
-      <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 24 24" className={cx('spin', className)} aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="2.4" />
+      <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );
 }
 
-type BtnKind = 'brass' | 'line' | 'ghost' | 'danger';
+type Kind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'glass';
+type Size = 'lg' | 'md' | 'sm';
 
-export function Btn({
+const KIND: Record<Kind, string> = {
+  primary: 'bg-cta text-cta-ink disabled:bg-sunken disabled:text-ink-3',
+  secondary: 'bg-raised text-ink hover:bg-sunken disabled:opacity-45',
+  ghost: 'text-ink hover:bg-raised disabled:opacity-45',
+  danger: 'bg-down/10 text-down hover:bg-down/15 disabled:opacity-45',
+  glass: 'glass-sky text-white disabled:opacity-50',
+};
+
+const SIZE: Record<Size, string> = {
+  lg: 'h-[54px] px-6 text-[16.5px]',
+  md: 'h-12 px-5 text-[15.5px]',
+  sm: 'h-9 px-3.5 text-[14px]',
+};
+
+export function Button({
   children,
-  kind = 'brass',
+  kind = 'primary',
+  size = 'lg',
   className = '',
   onClick,
   disabled,
   loading,
   type = 'button',
-  small,
+  full = true,
+  icon: I,
 }: {
   children: React.ReactNode;
-  kind?: BtnKind;
+  kind?: Kind;
+  size?: Size;
   className?: string;
   onClick?: () => void;
   disabled?: boolean;
   loading?: boolean;
   type?: 'button' | 'submit';
-  small?: boolean;
+  full?: boolean;
+  icon?: Icon;
 }) {
-  const look =
-    kind === 'brass'
-      ? 'accent-fill disabled:bg-surface-3 disabled:text-subtle'
-      : kind === 'line'
-        ? 'bg-surface-2 text-fg hover:bg-surface-3'
-        : kind === 'danger'
-          ? 'bg-bad/10 text-bad hover:bg-bad/15'
-          : 'text-brass hover:bg-surface-2';
   return (
-    <button
+    <motion.button
       type={type}
       onClick={onClick}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      whileTap={disabled || loading ? undefined : { scale: 0.97 }}
+      transition={spring.tap}
       className={cx(
-        'inline-flex w-full items-center justify-center gap-2 rounded-xl font-semibold transition-[opacity,background-color] disabled:cursor-not-allowed',
-        kind === 'brass' ? '' : 'disabled:opacity-40',
-        small ? 'h-10 text-[14.5px]' : 'h-12 text-[16px]',
-        look,
+        'relative inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.005em] transition-[background-color,color,opacity] duration-200 disabled:cursor-not-allowed',
+        full && 'w-full',
+        SIZE[size],
+        KIND[kind],
         className,
       )}
     >
-      {loading ? <Spinner size={18} /> : null}
-      {children}
-    </button>
+      <AnimatePresence initial={false} mode="wait">
+        {loading ? (
+          <motion.span key="l" className="inline-flex items-center gap-2" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+            <Spinner size={18} />
+          </motion.span>
+        ) : (
+          <motion.span key="c" className="inline-flex items-center gap-2" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+            {I ? <I size={size === 'sm' ? 17 : 20} strokeWidth={2} /> : null}
+            {children}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </motion.button>
   );
 }
 
 const HOLD_MS = 1100;
 
-export function HoldBtn({ children, busyText, onDone, disabled, loading, className = '' }: { children: React.ReactNode; busyText: string; onDone: () => void; disabled?: boolean; loading?: boolean; className?: string }) {
+export function HoldButton({ children, busyText, onDone, disabled, loading, className = '' }: { children: React.ReactNode; busyText: string; onDone: () => void; disabled?: boolean; loading?: boolean; className?: string }) {
   const [progress, setProgress] = useState(0);
   const [hint, setHint] = useState(false);
   const value = useRef(0);
@@ -113,6 +143,7 @@ export function HoldBtn({ children, busyText, onDone, disabled, loading, classNa
 
   const fire = () => {
     fired.current = true;
+    haptic('success');
     latest.current.onDone();
     clearTimeout(retry.current);
     retry.current = setTimeout(function rearm() {
@@ -130,6 +161,7 @@ export function HoldBtn({ children, busyText, onDone, disabled, loading, classNa
     if (locked || fired.current || holding.current) return;
     holding.current = true;
     setHint(false);
+    haptic('tick');
     run(1);
   };
 
@@ -144,6 +176,7 @@ export function HoldBtn({ children, busyText, onDone, disabled, loading, classNa
   };
 
   const isHoldKey = (key: string) => key === ' ' || key === 'Enter';
+  const scale = 1 - Math.sin(Math.min(1, progress) * Math.PI) * 0.025;
 
   return (
     <div className={className}>
@@ -178,45 +211,110 @@ export function HoldBtn({ children, busyText, onDone, disabled, loading, classNa
           setProgress(1);
           fire();
         }}
-        className="relative isolate inline-flex h-12 w-full touch-manipulation select-none items-center justify-center gap-2 overflow-hidden rounded-xl text-[16px] font-semibold transition-transform duration-150 [-webkit-touch-callout:none] active:scale-[0.985] accent-fill disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-subtle"
+        style={{ transform: `scale(${scale})` }}
+        className="relative isolate inline-flex h-[56px] w-full touch-manipulation select-none items-center justify-center gap-2 overflow-hidden rounded-full bg-cta text-[16.5px] font-semibold text-cta-ink [-webkit-touch-callout:none] disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-3"
       >
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 -z-10 w-full origin-left bg-white/30" style={{ transform: `scaleX(${progress})` }} />
-        {loading ? <Spinner size={18} /> : null}
-        {loading ? busyText : children}
+        <span aria-hidden="true" className="absolute inset-y-0 left-0 -z-10 w-full origin-left bg-[color-mix(in_srgb,var(--cta-ink)_22%,transparent)]" style={{ transform: `scaleX(${progress})` }} />
+        <AnimatePresence initial={false} mode="wait">
+          <motion.span key={loading ? 'b' : 'i'} className="inline-flex items-center gap-2" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16 }}>
+            {loading ? <Spinner size={18} /> : null}
+            {loading ? busyText : children}
+          </motion.span>
+        </AnimatePresence>
       </button>
-      <p id={hintId} aria-live="polite" className={cx('mt-2 text-center text-[13.5px] text-subtle', hint && !loading ? '' : 'invisible')}>
+      <p id={hintId} aria-live="polite" className={cx('mt-2.5 text-center text-[13.5px] text-ink-3 transition-opacity', hint && !loading ? 'opacity-100' : 'opacity-0')}>
         Keep holding until the bar fills.
       </p>
     </div>
   );
 }
 
-export function IconBtn({ label, icon: I, onClick, className = '' }: { label: string; icon: Icon; onClick?: () => void; className?: string }) {
+export function IconButton({ label, icon: I, onClick, className = '', kind = 'plain', size = 44, disabled }: { label: string; icon: Icon; onClick?: () => void; className?: string; kind?: 'plain' | 'raised' | 'glass' | 'sky'; size?: number; disabled?: boolean }) {
+  const look = kind === 'raised' ? 'bg-raised text-ink hover:bg-sunken' : kind === 'glass' ? 'glass text-ink' : kind === 'sky' ? 'glass-sky text-white' : 'text-ink hover:bg-raised';
   return (
-    <button type="button" onClick={onClick} aria-label={label} title={label} className={cx('inline-flex h-11 w-11 items-center justify-center rounded-full text-fg hover:bg-surface-2', className)}>
-      <I size={22} />
-    </button>
+    <motion.button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      whileTap={{ scale: 0.9 }}
+      transition={spring.tap}
+      style={{ width: size, height: size }}
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40', look, className)}
+    >
+      <I size={Math.round(size * 0.5)} strokeWidth={1.9} />
+    </motion.button>
   );
 }
 
-export function TopBar({ title, step, onBack, right }: { title: string; step?: string; onBack?: () => void; right?: React.ReactNode }) {
+export function Page({
+  title,
+  onBack,
+  right,
+  children,
+  footer,
+  large = false,
+  surface = 'canvas',
+  className = '',
+  scrollRef,
+  onScroll,
+  hideTitle,
+  revealTitle,
+}: {
+  title: string;
+  onBack?: () => void;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  large?: boolean;
+  surface?: 'canvas' | 'sheet';
+  className?: string;
+  scrollRef?: React.RefObject<HTMLDivElement | null>;
+  onScroll?: (top: number) => void;
+  hideTitle?: boolean;
+  revealTitle?: boolean;
+}) {
+  const own = useRef<HTMLDivElement>(null);
+  const ref = scrollRef ?? own;
+  const [scrolled, setScrolled] = useState(false);
+  const showSmall = !hideTitle && (revealTitle ? scrolled : !large || scrolled);
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center bg-bg px-2 pt-safe">
-      {onBack ? <IconBtn label="Back" icon={IconBack} onClick={onBack} /> : <span className="w-11" />}
-      <div className="flex min-w-0 flex-1 flex-col items-center">
-        <h1 className="truncate text-[16px] font-semibold leading-tight">{title}</h1>
-        {step && <span className="text-[12px] leading-tight text-subtle">{step}</span>}
+    <div className={cx('page', surface === 'sheet' ? 'bg-sheet' : 'bg-canvas')}>
+      <header className={cx('absolute inset-x-0 top-0 z-20 pt-safe transition-[background-color,box-shadow,backdrop-filter] duration-200', scrolled ? 'glass' : '')}>
+        <div className="flex h-14 items-center gap-1 px-2">
+          <div className="flex w-12 justify-start">{onBack ? <IconButton label="Back" icon={IconBack} onClick={onBack} /> : null}</div>
+          <div className="min-w-0 flex-1 text-center">
+            <motion.h1 initial={false} animate={{ opacity: showSmall ? 1 : 0, y: showSmall ? 0 : 6 }} transition={{ duration: 0.18 }} className="truncate text-[16.5px] font-semibold tracking-[-0.01em]">
+              {title}
+            </motion.h1>
+          </div>
+          <div className="flex min-w-12 justify-end">{right}</div>
+        </div>
+      </header>
+      <div
+        ref={ref}
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop;
+          const next = top > (large ? 40 : revealTitle ? 64 : 2);
+          if (next !== scrolled) setScrolled(next);
+          onScroll?.(top);
+        }}
+        className={cx('scroll', className)}
+      >
+        <div className="pt-safe">
+          <div className="h-14" />
+        </div>
+        {large && !hideTitle && <h1 className="px-5 pb-3 pt-1 text-[32px] font-semibold leading-[1.1] tracking-[-0.025em]">{title}</h1>}
+        {children}
+        {footer ? <div className="h-28" /> : <div className="pb-safe h-10" />}
       </div>
-      <span className="inline-flex w-11 justify-end">{right}</span>
-    </header>
-  );
-}
-
-export function Screen({ children, className = '', footer }: { children: React.ReactNode; className?: string; footer?: React.ReactNode }) {
-  return (
-    <div className="flex min-h-[100dvh] flex-col">
-      <div className={cx('flex flex-1 flex-col', className)}>{children}</div>
-      {footer && <div className="sticky bottom-0 z-10 border-t border-line bg-bg px-5 pb-safe-6 pt-3">{footer}</div>}
+      {footer && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10">
+          <div className={cx('h-8 bg-gradient-to-t to-transparent', surface === 'sheet' ? 'from-sheet' : 'from-canvas')} />
+          <div className={cx('pointer-events-auto px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-1', surface === 'sheet' ? 'bg-sheet' : 'bg-canvas')}>{footer}</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -226,26 +324,83 @@ export function Notice({ tone = 'info', children, className = '' }: { tone?: 'in
   return (
     <div
       className={cx(
-        'flex gap-2.5 rounded-xl px-3.5 py-3 text-[14px] leading-[1.5]',
-        tone === 'info' && 'bg-surface-2 text-muted',
-        tone === 'warn' && 'bg-[#2a2213] text-[#ecd9ad]',
-        tone === 'bad' && 'bg-bad/10 text-[#fecaca]',
+        'flex gap-3 rounded-2xl px-4 py-3.5 text-[14.5px] leading-[1.5]',
+        tone === 'info' && 'bg-raised text-ink-2',
+        tone === 'warn' && 'bg-warn/10 text-ink',
+        tone === 'bad' && 'bg-down/10 text-ink',
         className,
       )}
       role={tone === 'info' ? undefined : 'alert'}
     >
-      <I size={18} className={cx('mt-[2px] shrink-0', tone === 'info' ? 'text-subtle' : tone === 'warn' ? 'text-brass' : 'text-bad')} />
+      <I size={19} className={cx('mt-[1px] shrink-0', tone === 'info' ? 'text-ink-3' : tone === 'warn' ? 'text-warn' : 'text-down')} />
       <div className="min-w-0">{children}</div>
     </div>
   );
 }
 
-export function Row({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
+export function Detail({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cx('flex items-start justify-between gap-4 py-3', className)}>
-      <span className="shrink-0 text-[14.5px] text-muted">{label}</span>
-      <span className="min-w-0 text-right text-[14.5px] font-medium">{children}</span>
+    <div className={cx('flex items-start justify-between gap-4 py-3.5', className)}>
+      <span className="shrink-0 text-[15px] text-ink-2">{label}</span>
+      <span className="min-w-0 text-right text-[15px] font-medium">{children}</span>
     </div>
+  );
+}
+
+export function Group({ title, children, className = '', note }: { title?: string; children: React.ReactNode; className?: string; note?: React.ReactNode }) {
+  return (
+    <section className={cx('mx-4 mt-7', className)}>
+      {title && <h2 className="px-2 pb-2 text-[13.5px] font-medium text-ink-3">{title}</h2>}
+      <div className="overflow-hidden rounded-[22px] bg-sheet">{children}</div>
+      {note && <p className="px-2 pt-2 text-[13px] leading-[1.5] text-ink-3">{note}</p>}
+    </section>
+  );
+}
+
+export function Row({
+  leading,
+  title,
+  sub,
+  trailing,
+  onClick,
+  chevron,
+  className = '',
+  danger,
+  disabled,
+  label,
+}: {
+  leading?: React.ReactNode;
+  title: React.ReactNode;
+  sub?: React.ReactNode;
+  trailing?: React.ReactNode;
+  onClick?: () => void;
+  chevron?: boolean;
+  className?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  label?: string;
+}) {
+  const body = (
+    <>
+      {leading ? <span className="shrink-0">{leading}</span> : null}
+      <span className="min-w-0 flex-1 text-left">
+        <span className={cx('block truncate text-[16px] font-medium tracking-[-0.01em]', danger && 'text-down')}>{title}</span>
+        {sub ? <span className="mt-0.5 block truncate text-[13.5px] text-ink-3">{sub}</span> : null}
+      </span>
+      {trailing ? <span className="shrink-0 text-right">{trailing}</span> : null}
+      {chevron ? (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3" aria-hidden="true">
+          <path d="m9.5 5 7 7-7 7" />
+        </svg>
+      ) : null}
+    </>
+  );
+  const cls = cx('relative flex w-full items-center gap-3.5 px-4 py-3.5 [&+&]:before:absolute [&+&]:before:left-4 [&+&]:before:right-0 [&+&]:before:top-0 [&+&]:before:h-px [&+&]:before:bg-line', className);
+  if (!onClick) return <div className={cls}>{body}</div>;
+  return (
+    <motion.button type="button" onClick={onClick} disabled={disabled} aria-label={label} whileTap={{ scale: 0.985 }} transition={spring.tap} className={cx(cls, 'transition-colors hover:bg-raised/60 active:bg-raised disabled:opacity-45')}>
+      {body}
+    </motion.button>
   );
 }
 
@@ -264,6 +419,7 @@ export function Field({
   mono,
   name,
   onEnter,
+  shake,
 }: {
   label: string;
   value: string;
@@ -279,14 +435,21 @@ export function Field({
   mono?: boolean;
   name?: string;
   onEnter?: () => void;
+  shake?: number;
 }) {
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-[14px] font-medium text-muted">
+      <label htmlFor={id} className="mb-2 block px-1 text-[14px] font-medium text-ink-2">
         {label}
       </label>
-      <div className={cx('flex h-12 items-center gap-2 rounded-xl bg-surface-2 px-3.5 ring-1 transition-shadow', error ? 'ring-bad/70' : 'ring-transparent focus-within:ring-brass/60')}>
+      <motion.div
+        key={shake ?? 0}
+        initial={shake ? { x: 0 } : false}
+        animate={shake ? { x: [0, -10, 9, -6, 4, -2, 0] } : undefined}
+        transition={{ duration: 0.42 }}
+        className={cx('flex h-[54px] items-center gap-2 rounded-2xl bg-sheet px-4 ring-1 transition-shadow', error ? 'ring-down/70' : 'ring-line focus-within:ring-2 focus-within:ring-focus')}
+      >
         <input
           id={id}
           name={name}
@@ -308,15 +471,25 @@ export function Field({
           spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? `${id}-note` : undefined}
-          className={cx('h-full min-w-0 flex-1 bg-transparent text-[16px] text-fg outline-none placeholder:text-subtle', mono && 'font-mono text-[15px]')}
+          className={cx('h-full min-w-0 flex-1 bg-transparent text-[16.5px] text-ink outline-none placeholder:text-ink-3', mono && 'font-mono text-[15px]')}
         />
         {trailing}
-      </div>
-      {(error || hint) && (
-        <p id={`${id}-note`} className={cx('mt-1.5 px-1 text-[13.5px] leading-[1.45]', error ? 'text-bad' : 'text-subtle')}>
-          {error || hint}
-        </p>
-      )}
+      </motion.div>
+      <AnimatePresence initial={false}>
+        {(error || hint) && (
+          <motion.p
+            key={error ? 'e' : 'h'}
+            id={`${id}-note`}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className={cx('mt-2 px-1 text-[13.5px] leading-[1.45]', error ? 'text-down' : 'text-ink-3')}
+          >
+            {error || hint}
+          </motion.p>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -336,14 +509,16 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
       aria-checked={on}
       aria-label={label}
       disabled={disabled}
-      onClick={() => {
+      onClick={(e) => {
+        e.stopPropagation();
         setArmed(true);
+        haptic('tick');
         onChange(!on);
       }}
-      className={cx('relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-40', on ? 'bg-brass' : 'bg-surface-3')}
+      className={cx('relative inline-flex h-[30px] w-[50px] shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-40', on ? 'bg-up' : 'bg-line-strong')}
     >
-      <span className={cx('knob-slide absolute h-[22px] w-[22px]', on ? 'translate-x-[23px]' : 'translate-x-[3px]')}>
-        <span key={flips} className={cx('block h-full w-full rounded-full bg-white shadow', flips > 0 && 'knob-squash')} />
+      <span className={cx('knob-slide absolute h-[26px] w-[26px]', on ? 'translate-x-[22px]' : 'translate-x-[2px]')}>
+        <span key={flips} className={cx('block h-full w-full rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/0.2)]', flips > 0 && 'knob-squash')} />
       </span>
     </button>
   );
@@ -353,29 +528,99 @@ export function Check({ checked, onChange, children, disabled }: { checked: bool
   return (
     <label className={cx('flex cursor-pointer items-start gap-3', disabled && 'pointer-events-none opacity-40')}>
       <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-      <span className={cx('mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-brass', checked ? 'accent-fill border-transparent' : 'border-line-strong')}>
-        {checked && (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m5 12.5 4.5 4.5L19 7.5" />
-          </svg>
-        )}
-      </span>
-      <span className="text-[15px] leading-[1.45]">{children}</span>
+      <motion.span
+        animate={{ scale: checked ? [1, 0.86, 1.06, 1] : 1 }}
+        transition={{ duration: 0.32 }}
+        className={cx('mt-0.5 inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[7px] border-[1.5px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-focus', checked ? 'border-transparent bg-cta text-cta-ink' : 'border-line-strong')}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <motion.path d="m5 12.5 4.5 4.5L19 7.5" initial={false} animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }} transition={{ duration: 0.24 }} />
+        </svg>
+      </motion.span>
+      <span className="text-[15px] leading-[1.5]">{children}</span>
     </label>
   );
 }
 
-export function Sheet({ open, onClose, title, children, busy }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; busy?: boolean }) {
+export function Segmented<T extends string>({ value, onChange, options, id, className = '', small }: { value: T; onChange: (v: T) => void; options: Array<{ value: T; label: string }>; id: string; className?: string; small?: boolean }) {
+  return (
+    <div role="tablist" className={cx('inline-flex rounded-full bg-sunken p-1', className)}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => {
+              if (!active) haptic('tick');
+              onChange(o.value);
+            }}
+            className={cx('relative flex-1 rounded-full font-semibold transition-colors', small ? 'h-8 px-3 text-[13.5px]' : 'h-9 px-4 text-[14.5px]', active ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}
+          >
+            {active && <motion.span layoutId={`seg-${id}`} transition={spring.ui} className="absolute inset-0 rounded-full bg-sheet shadow-[0_1px_2px_rgb(0_0_0/0.08),0_2px_8px_rgb(0_0_0/0.06)]" />}
+            <span className="relative">{o.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <span aria-hidden="true" className={cx('shimmer block rounded-lg', className)} />;
+}
+
+export function Tag({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <span className={cx('inline-flex h-[20px] items-center rounded-md bg-sunken px-1.5 text-[11.5px] font-semibold leading-none tracking-[0.01em] text-ink-2', className)}>{children}</span>;
+}
+
+interface SheetDepthApi {
+  depth: number;
+  push: () => void;
+  pop: () => void;
+}
+
+const SheetDepth = createContext<SheetDepthApi>({ depth: 0, push: () => undefined, pop: () => undefined });
+
+export function SheetDepthProvider({ children }: { children: React.ReactNode }) {
+  const [depth, setDepth] = useState(0);
+  const push = useCallback(() => setDepth((d) => d + 1), []);
+  const pop = useCallback(() => setDepth((d) => Math.max(0, d - 1)), []);
+  return <SheetDepth.Provider value={{ depth, push, pop }}>{children}</SheetDepth.Provider>;
+}
+
+export function useSheetDepth(): number {
+  return useContext(SheetDepth).depth;
+}
+
+export function Sheet({ open, onClose, title, children, busy, hideTitle }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; busy?: boolean; hideTitle?: boolean }) {
+  return createPortal(<AnimatePresence>{open && <SheetBody key="sheet" onClose={onClose} title={title} busy={busy} hideTitle={hideTitle}>{children}</SheetBody>}</AnimatePresence>, appRoot());
+}
+
+function SheetBody({ onClose, title, children, busy, hideTitle }: { onClose: () => void; title: string; children: React.ReactNode; busy?: boolean; hideTitle?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const controls = useDragControls();
+  const pull = useMotionValue(0);
+  const scrim = useTransform(pull, [0, 320], [1, 0.25]);
+  const depth = useContext(SheetDepth);
+  const latest = useRef({ onClose, busy });
+  latest.current = { onClose, busy };
+
   useEffect(() => {
-    if (!open) return;
+    depth.push();
+    return () => depth.pop();
+  }, []);
+
+  useLayoutEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const node = ref.current;
-    const first = node?.querySelector<HTMLElement>('input, button:not([data-close]), [href]');
-    (first || node)?.focus();
+    const first = node?.querySelector<HTMLElement>('[data-autofocus], input, textarea');
+    (first || node)?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key === 'Escape' && !latest.current.busy) latest.current.onClose();
       if (e.key === 'Tab' && node) {
         const items = [...node.querySelectorAll<HTMLElement>('button, [href], input, select, textarea')].filter((el) => !el.hasAttribute('disabled'));
         if (!items.length) return;
@@ -391,43 +636,65 @@ export function Sheet({ open, onClose, title, children, busy }: { open: boolean;
       }
     };
     document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-      before?.focus?.();
+      before?.focus?.({ preventScroll: true });
     };
-  }, [open, onClose, busy]);
-  if (!open) return null;
+  }, []);
+
+  const close = () => {
+    if (!latest.current.busy) latest.current.onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-      <div className="sheet-fade absolute inset-0 bg-black/60" onClick={() => !busy && onClose()} aria-hidden="true" />
-      <div
+    <div className="absolute inset-0 z-50 flex items-end">
+      <motion.div aria-hidden="true" className="absolute inset-0 bg-scrim" style={{ opacity: scrim }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.24 }} onClick={close} />
+      <motion.div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="sheet-rise relative max-h-[92dvh] w-full max-w-[480px] overflow-y-auto rounded-t-2xl bg-surface px-5 pb-safe-6 pt-2 outline-none sm:rounded-2xl sm:pt-4"
+        initial={{ y: '105%' }}
+        animate={{ y: 0 }}
+        exit={{ y: '105%' }}
+        transition={spring.sheet}
+        drag={busy ? false : 'y'}
+        dragControls={controls}
+        dragListener={false}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0.04, bottom: 0.85 }}
+        onDrag={(_, info) => pull.set(Math.max(0, info.offset.y))}
+        onDragEnd={(_, info) => {
+          if (info.offset.y > 110 || info.velocity.y > 650) {
+            close();
+          } else {
+            animate(pull, 0, { duration: 0.2 });
+          }
+        }}
+        className="relative flex max-h-[92%] w-full flex-col rounded-t-[30px] bg-sheet outline-none sheet-shadow"
       >
-        <span className="mx-auto block h-1 w-9 rounded-full bg-line-strong sm:hidden" aria-hidden="true" />
-        <div className="mt-2 flex items-center">
-          <span className="w-10" />
-          <h2 id={titleId} className="flex-1 text-center text-[16px] font-semibold">
-            {title}
-          </h2>
-          <button type="button" data-close onClick={() => !busy && onClose()} aria-label="Close" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-surface-2">
-            <IconClose size={20} />
-          </button>
+        <div onPointerDown={(e) => !busy && controls.start(e)} className="shrink-0 touch-none cursor-grab px-5 pb-1 pt-2.5 active:cursor-grabbing">
+          <span className="mx-auto block h-[5px] w-10 rounded-full bg-line-strong" aria-hidden="true" />
+          <div className={cx('mt-2.5 flex items-center', hideTitle && 'sr-only')}>
+            <span className="w-10" />
+            <h2 id={titleId} className="flex-1 text-center text-[17px] font-semibold tracking-[-0.01em]">
+              {title}
+            </h2>
+            <button type="button" onClick={close} aria-label="Close" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-2 hover:bg-raised">
+              <IconClose size={20} />
+            </button>
+          </div>
         </div>
-        <div className="mt-3">{children}</div>
-      </div>
+        <div className="scroll px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-2">{children}</div>
+      </motion.div>
     </div>
   );
 }
 
+type ToastTone = 'default' | 'success' | 'error';
 interface ToastApi {
-  show: (message: string) => void;
+  show: (message: string, tone?: ToastTone) => void;
 }
 
 const ToastCtx = createContext<ToastApi>({ show: () => undefined });
@@ -437,34 +704,88 @@ export function useToast(): ToastApi {
 }
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [msg, setMsg] = useState<{ text: string; n: number } | null>(null);
+  const [msg, setMsg] = useState<{ text: string; n: number; tone: ToastTone } | null>(null);
   const timer = useRef<number | null>(null);
-  const show = useCallback((text: string) => {
+  const show = useCallback((text: string, tone: ToastTone = 'default') => {
     if (timer.current) window.clearTimeout(timer.current);
-    setMsg((m) => ({ text, n: (m?.n || 0) + 1 }));
+    if (tone === 'error') haptic('error');
+    setMsg((m) => ({ text, n: (m?.n || 0) + 1, tone }));
     timer.current = window.setTimeout(() => setMsg(null), 2600);
   }, []);
   return (
     <ToastCtx.Provider value={{ show }}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-6">
-        {msg && (
-          <span key={msg.n} className="toast-in rounded-lg bg-surface-3 px-4 py-2.5 text-[14px] font-medium text-fg shadow-lg">
-            {msg.text}
-          </span>
-        )}
-      </div>
+      {createPortal(
+        <div aria-live="polite" className="pointer-events-none absolute inset-x-0 top-0 z-[70] flex justify-center px-6 pt-[calc(env(safe-area-inset-top)+10px)]">
+          <AnimatePresence>
+            {msg && (
+              <motion.span
+                key={msg.n}
+                initial={{ opacity: 0, y: -28, scale: 0.92 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -18, scale: 0.96 }}
+                transition={spring.bouncy}
+                className="inline-flex max-w-full items-center gap-2 rounded-full bg-[#0b0e15] px-4 py-2.5 text-[14.5px] font-medium text-white shadow-[0_12px_32px_-8px_rgb(0_0_0/0.5)]"
+              >
+                {msg.tone === 'success' && <IconCheck size={17} strokeWidth={2.6} className="text-[#3ddc97]" />}
+                {msg.tone === 'error' && <IconWarn size={17} className="text-[#ff6b6f]" />}
+                <span className="truncate">{msg.text}</span>
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>,
+        appRoot(),
+      )}
     </ToastCtx.Provider>
   );
 }
 
-export function CircleAction({ label, icon: I, onClick, primary, disabled }: { label: string; icon: Icon; onClick?: () => void; primary?: boolean; disabled?: boolean }) {
+export function CopyButton({ onCopy, label = 'Copy', className = '', kind = 'raised' }: { onCopy: () => Promise<boolean> | boolean; label?: string; className?: string; kind?: 'raised' | 'plain' }) {
+  const [done, setDone] = useState(false);
+  const t = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (t.current) window.clearTimeout(t.current);
+  }, []);
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className="group flex w-[72px] flex-col items-center gap-1.5 disabled:opacity-40">
-      <span className={cx('inline-flex h-12 w-12 items-center justify-center rounded-full transition-colors', primary ? 'accent-fill' : 'bg-surface-2 text-fg group-hover:bg-surface-3')}>
-        <I size={22} strokeWidth={1.9} />
+    <motion.button
+      type="button"
+      aria-label={done ? 'Copied' : label}
+      whileTap={{ scale: 0.9 }}
+      transition={spring.tap}
+      onClick={async () => {
+        const ok = await onCopy();
+        if (!ok) return;
+        haptic('tick');
+        setDone(true);
+        if (t.current) window.clearTimeout(t.current);
+        t.current = window.setTimeout(() => setDone(false), 1600);
+      }}
+      className={cx('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full', kind === 'raised' ? 'bg-raised text-ink hover:bg-sunken' : 'text-ink-2 hover:bg-raised', className)}
+    >
+      <AnimatePresence initial={false} mode="wait">
+        {done ? (
+          <motion.span key="d" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }} transition={spring.bouncy}>
+            <IconCheck size={19} strokeWidth={2.4} className="text-up" />
+          </motion.span>
+        ) : (
+          <motion.span key="c" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }} transition={spring.bouncy}>
+            <IconCopy size={18} />
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </motion.button>
+  );
+}
+
+export function Empty({ icon: I, title, children, action }: { icon: Icon; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="flex flex-col items-center px-8 py-14 text-center">
+      <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-raised text-ink-2">
+        <I size={26} />
       </span>
-      <span className="text-[13px] font-medium text-muted group-hover:text-fg">{label}</span>
-    </button>
+      <h3 className="mt-4 text-[17px] font-semibold">{title}</h3>
+      {children && <p className="mt-1.5 max-w-[30ch] text-[14.5px] leading-[1.5] text-ink-3">{children}</p>}
+      {action && <div className="mt-5">{action}</div>}
+    </motion.div>
   );
 }

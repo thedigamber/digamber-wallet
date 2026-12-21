@@ -10,9 +10,7 @@ import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
-import androidx.fragment.app.FragmentActivity
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -20,19 +18,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class WalletKeys(private val activity: FragmentActivity) {
+class WalletKeys(private val activity: SecureActivity) {
 
     private var pending: ((Cipher?) -> Unit)? = null
-
-    private val prompt = BiometricPrompt(
-        activity,
-        ContextCompat.getMainExecutor(activity),
-        object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = finish(result.cryptoObject?.cipher)
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = finish(null)
-        },
-    )
 
     fun available(): Boolean =
         BiometricManager.from(activity).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
@@ -148,11 +136,7 @@ class WalletKeys(private val activity: FragmentActivity) {
             .setAllowedAuthenticators(BIOMETRIC_STRONG)
             .setConfirmationRequired(false)
             .build()
-        try {
-            prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
-        } catch (e: RuntimeException) {
-            finish(null)
-        }
+        activity.authenticateWithKey(info, BiometricPrompt.CryptoObject(cipher)) { result -> finish(result?.cryptoObject?.cipher) }
     }
 
     private fun finish(cipher: Cipher?) {

@@ -1,14 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Asset } from '../chain/assets';
 
 export type Tab = 'home' | 'activity' | 'settings';
 
 export type Route =
   | { name: 'tabs' }
-  | { name: 'coin'; key: string }
-  | { name: 'receive'; key?: string }
-  | { name: 'send'; key?: string; to?: string }
+  | { name: 'coin'; asset: Asset }
+  | { name: 'receive'; asset?: Asset }
+  | { name: 'send'; asset?: Asset; to?: string; amount?: string }
   | { name: 'transfer'; dir?: 'in' | 'out' }
-  | { name: 'addToken' }
+  | { name: 'manage' }
+  | { name: 'addToken'; net?: string }
+  | { name: 'addresses' }
+  | { name: 'primes' }
   | { name: 'showPhrase' }
   | { name: 'password' }
   | { name: 'item'; id: string }
@@ -18,9 +22,10 @@ export type Route =
   | { name: 'setPassword'; imported: boolean }
   | { name: 'import' };
 
-interface NavCtx {
+export interface NavApi {
   top: Route;
   depth: number;
+  dir: 1 | -1;
   tab: Tab;
   setTab: (t: Tab) => void;
   push: (r: Route) => void;
@@ -28,16 +33,16 @@ interface NavCtx {
   reset: (r: Route) => void;
 }
 
-const Ctx = createContext<NavCtx | null>(null);
+export const NavCtx = createContext<NavApi | null>(null);
 
-export function useNav(): NavCtx {
-  const c = useContext(Ctx);
+export function useNav(): NavApi {
+  const c = useContext(NavCtx);
   if (!c) throw new Error('Navigation context is missing');
   return c;
 }
 
 export function NavProvider({ root, children }: { root: Route; children: React.ReactNode }) {
-  const [stack, setStack] = useState<Route[]>([root]);
+  const [state, setState] = useState<{ stack: Route[]; dir: 1 | -1 }>({ stack: [root], dir: 1 });
   const [tab, setTabState] = useState<Tab>('home');
   const base = useRef(0);
   const len = useRef(1);
@@ -49,7 +54,7 @@ export function NavProvider({ root, children }: { root: Route; children: React.R
       const at = typeof e.state?.dv === 'number' ? e.state.dv : base.current;
       const keep = Math.max(1, Math.min(len.current, at - base.current + 1));
       len.current = keep;
-      setStack((s) => (keep < s.length ? s.slice(0, keep) : s));
+      setState((s) => (keep < s.stack.length ? { stack: s.stack.slice(0, keep), dir: -1 } : s));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -58,8 +63,7 @@ export function NavProvider({ root, children }: { root: Route; children: React.R
   const push = useCallback((r: Route) => {
     window.history.pushState({ dv: base.current + len.current }, '');
     len.current += 1;
-    setStack((s) => [...s, r]);
-    window.scrollTo(0, 0);
+    setState((s) => ({ stack: [...s.stack, r], dir: 1 }));
   }, []);
 
   const back = useCallback(() => {
@@ -69,16 +73,17 @@ export function NavProvider({ root, children }: { root: Route; children: React.R
   const reset = useCallback((r: Route) => {
     const extra = len.current - 1;
     len.current = 1;
-    setStack([r]);
+    setState({ stack: [r], dir: -1 });
     if (extra > 0) window.history.go(-extra);
-    window.scrollTo(0, 0);
   }, []);
 
   const setTab = useCallback((t: Tab) => {
     setTabState(t);
-    window.scrollTo(0, 0);
   }, []);
 
-  const value = useMemo(() => ({ top: stack[stack.length - 1], depth: stack.length - 1, tab, setTab, push, back, reset }), [stack, tab, setTab, push, back, reset]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const value = useMemo<NavApi>(
+    () => ({ top: state.stack[state.stack.length - 1], depth: state.stack.length - 1, dir: state.dir, tab, setTab, push, back, reset }),
+    [state, tab, setTab, push, back, reset],
+  );
+  return <NavCtx.Provider value={value}>{children}</NavCtx.Provider>;
 }

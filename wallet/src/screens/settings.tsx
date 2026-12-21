@@ -1,51 +1,18 @@
 import React, { useState } from 'react';
-import { CHAINS } from '../chain/chains';
+import { motion } from 'motion/react';
 import { shortAddress } from '../chain/format';
+import { NETWORKS, network } from '../chain/networks';
 import { api } from '../app/api';
 import { copyText } from '../app/clipboard';
 import { useHoldings } from '../app/holdings';
 import { isLinked, linkWallet } from '../app/link';
 import { useNav } from '../app/nav';
-import { AUTO_LOCK_CHOICES, useWallet } from '../app/store';
-import { ChainIcon } from '../ui/coin';
-import { IconChevron, IconCopy, IconExternal } from '../ui/icons';
-import { Btn, Field, Notice, Screen, Sheet, Toggle, TopBar, cx, useToast } from '../ui/kit';
-import { PlainHeader } from './home';
-import { PhraseGrid, StrengthBar, VAULT_FALLBACK } from './onboarding';
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-6">
-      <h2 className="px-5 text-[13.5px] font-semibold text-subtle">{title}</h2>
-      <div className="mt-1.5 divide-y divide-line border-y border-line bg-surface">{children}</div>
-    </section>
-  );
-}
-
-function Item({ label, value, onClick, href, danger, children }: { label: string; value?: React.ReactNode; onClick?: () => void; href?: string; danger?: boolean; children?: React.ReactNode }) {
-  const body = (
-    <>
-      <span className={cx('min-w-0 flex-1 truncate text-[15.5px]', danger ? 'font-semibold text-bad' : 'font-medium')}>{label}</span>
-      {value !== undefined && <span className="shrink-0 text-[14.5px] text-muted">{value}</span>}
-      {children}
-      {(onClick || href) && !children && (href ? <IconExternal size={17} className="shrink-0 text-subtle" /> : <IconChevron size={18} className="shrink-0 text-subtle" />)}
-    </>
-  );
-  const cls = 'flex min-h-[52px] w-full items-center gap-3 px-5 py-2 text-left';
-  if (href)
-    return (
-      <a href={href} className={cx(cls, 'hover:bg-surface-2')}>
-        {body}
-      </a>
-    );
-  if (onClick)
-    return (
-      <button type="button" onClick={onClick} className={cx(cls, 'hover:bg-surface-2')}>
-        {body}
-      </button>
-    );
-  return <div className={cls}>{body}</div>;
-}
+import { AUTO_LOCK_CHOICES, addressFor, useWallet, type Appearance } from '../app/store';
+import { NetBadge } from '../ui/asset-icon';
+import { HexMark, VAULT_FALLBACK } from '../ui/brand';
+import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconOrbit, IconPlus, IconTrash, IconVolume, IconWords, type Icon } from '../ui/icons';
+import { Button, CopyButton, Field, Group, Notice, Page, Row, Segmented, Sheet, Spinner, Toggle, useToast } from '../ui/kit';
+import { PhraseGrid, StrengthBar } from '../ui/phrase';
 
 const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US dollar',
@@ -60,187 +27,219 @@ const CURRENCY_NAMES: Record<string, string> = {
   NPR: 'Nepalese rupee',
 };
 
+function Glyph({ icon: I, tone = 'bg-raised text-ink' }: { icon: Icon; tone?: string }) {
+  return (
+    <span className={`inline-flex h-9 w-9 items-center justify-center rounded-[11px] ${tone}`}>
+      <I size={19} strokeWidth={1.9} />
+    </span>
+  );
+}
+
+function Value({ children }: { children: React.ReactNode }) {
+  return <span className="text-[15px] text-ink-3">{children}</span>;
+}
+
+function Choice({ label, sub, selected, onClick }: { label: string; sub?: string; selected: boolean; onClick: () => void }) {
+  return (
+    <motion.button type="button" whileTap={{ scale: 0.985 }} aria-pressed={selected} onClick={onClick} className="flex h-[54px] w-full items-center justify-between gap-3 rounded-2xl px-4 text-left hover:bg-raised">
+      <span className="text-[16px] font-medium">
+        {label} {sub && <span className="text-ink-3">{sub}</span>}
+      </span>
+      {selected && (
+        <motion.span initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-cta text-cta-ink">
+          <IconCheck size={14} strokeWidth={3} />
+        </motion.span>
+      )}
+    </motion.button>
+  );
+}
+
 export function SettingsTab() {
   const { push } = useNav();
   const { session, me, config, prefs, fingerprint, stored, setFingerprint, setPrefs, lock, removeWallet, refreshMe } = useWallet();
-  const { prices } = useHoldings();
+  const h = useHoldings();
   const toast = useToast();
-  const [lockSheet, setLockSheet] = useState(false);
-  const [currencySheet, setCurrencySheet] = useState(false);
-  const [removeSheet, setRemoveSheet] = useState(false);
-  const [networksSheet, setNetworksSheet] = useState(false);
+  const [sheet, setSheet] = useState<null | 'lock' | 'currency' | 'remove' | 'appearance'>(null);
   const [removing, setRemoving] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [fpBusy, setFpBusy] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const address = session?.address || '';
   const linked = isLinked(me?.links, address);
-  const currencies = ['USD', ...Object.keys(prices?.fiat || {}).filter((c) => c !== 'USD' && CURRENCY_NAMES[c])];
+  const currencies = h.currencies.filter((c) => c === 'USD' || CURRENCY_NAMES[c]);
   const fpOn = Boolean(stored?.box.deviceKey) && fingerprint.saved;
+  const close = () => setSheet(null);
+  const appearanceLabel: Record<Appearance, string> = { system: 'Match phone', light: 'Light', dark: 'Dark' };
 
   return (
-    <div className="flex-1 pb-6">
-      <PlainHeader title="Settings" />
+    <div className="page bg-canvas">
+      <div className="scroll">
+        <div className="pt-safe">
+          <div className="h-3" />
+        </div>
+        <h1 className="px-5 pb-1 pt-6 text-[32px] font-semibold leading-none tracking-[-0.03em]">Settings</h1>
 
-      <Group title="Security">
-        <Item label="Recovery phrase" onClick={() => push({ name: 'showPhrase' })} />
-        <Item label="Change password" onClick={() => push({ name: 'password' })} />
-        {fingerprint.available && (
-          <Item label="Unlock with fingerprint">
-            <Toggle
-              label="Unlock with fingerprint"
-              on={fpOn}
-              disabled={fpBusy}
-              onChange={async (on) => {
-                setFpBusy(true);
-                const ok = await setFingerprint(on);
-                setFpBusy(false);
-                if (!ok) toast.show('Fingerprint could not be set up on this phone.');
+        <Group title="Security">
+          <Row leading={<Glyph icon={IconWords} />} title="Recovery phrase" chevron onClick={() => push({ name: 'showPhrase' })} />
+          <Row leading={<Glyph icon={IconKey} />} title="Change password" chevron onClick={() => push({ name: 'password' })} />
+          {fingerprint.available && (
+            <Row
+              leading={<Glyph icon={IconFingerprint} />}
+              title="Unlock with fingerprint"
+              trailing={
+                <Toggle
+                  label="Unlock with fingerprint"
+                  on={fpOn}
+                  disabled={fpBusy}
+                  onChange={async (on) => {
+                    setFpBusy(true);
+                    const ok = await setFingerprint(on);
+                    setFpBusy(false);
+                    if (!ok) toast.show('Fingerprint could not be set up on this phone.', 'error');
+                  }}
+                />
+              }
+            />
+          )}
+          <Row leading={<Glyph icon={IconClock} />} title="Lock after" trailing={<Value>{prefs.autoLockMin} min</Value>} chevron onClick={() => setSheet('lock')} />
+          <Row leading={<Glyph icon={IconLock} />} title="Lock now" onClick={lock} />
+        </Group>
+
+        <Group title="Coins">
+          <Row leading={<Glyph icon={IconCoins} />} title="Manage coins" trailing={<Value>{h.holdings.length}</Value>} chevron onClick={() => push({ name: 'manage' })} />
+          <Row leading={<Glyph icon={IconPlus} />} title="Add a custom token" chevron onClick={() => push({ name: 'addToken' })} />
+          <Row leading={<Glyph icon={IconLayers} />} title="Your addresses" trailing={<Value>{NETWORKS.length} networks</Value>} chevron onClick={() => push({ name: 'addresses' })} />
+        </Group>
+
+        <Group title="Display">
+          <Row leading={<Glyph icon={IconGlobe} />} title="Show values in" trailing={<Value>{prefs.currency}</Value>} chevron onClick={() => setSheet('currency')} />
+          <Row leading={<Glyph icon={IconMoon} />} title="Appearance" trailing={<Value>{appearanceLabel[prefs.appearance]}</Value>} chevron onClick={() => setSheet('appearance')} />
+          <Row title="Hide balances" leading={<Glyph icon={IconEyeOff} />} trailing={<Toggle label="Hide balances" on={prefs.hideBalance} onChange={(on) => setPrefs({ hideBalance: on })} />} />
+          <Row title="Sounds" leading={<Glyph icon={IconVolume} />} trailing={<Toggle label="Sounds" on={prefs.sounds !== false} onChange={(on) => setPrefs({ sounds: on })} />} />
+        </Group>
+
+        <Group title="Vault">
+          {me?.signedIn ? (
+            <>
+              <Row leading={<HexMark size={36} />} title={me.name || 'Signed in'} sub={me.uid ? `Account ${me.uid}` : undefined} />
+              <Row
+                leading={<Glyph icon={IconLink} />}
+                title={linked ? 'Disconnect this wallet' : 'Connect this wallet'}
+                sub={linked ? 'Vault can send to this wallet in one step' : 'Lets you move coins with your Vault in one step'}
+                trailing={linkBusy ? <Spinner size={18} className="text-ink-3" /> : undefined}
+                chevron={!linkBusy}
+                onClick={async () => {
+                  if (!session || linkBusy) return;
+                  setLinkBusy(true);
+                  try {
+                    if (linked) {
+                      await api.unlink(address);
+                      await refreshMe();
+                      toast.show('Wallet disconnected from your Vault', 'success');
+                    } else {
+                      await linkWallet(session.wallet);
+                      await refreshMe();
+                      toast.show('Wallet connected to your Vault', 'success');
+                    }
+                  } catch (e) {
+                    toast.show(e instanceof Error && !linked ? e.message : 'That did not work. Try again.', 'error');
+                  } finally {
+                    setLinkBusy(false);
+                  }
+                }}
+              />
+            </>
+          ) : (
+            <a href={config?.signInUrl || config?.vaultUrl || VAULT_FALLBACK} className="block">
+              <Row leading={<HexMark size={36} />} title="Sign in to Vault" trailing={<IconExternal size={17} className="text-ink-3" />} />
+            </a>
+          )}
+          <a href={config?.vaultUrl || VAULT_FALLBACK} className="block">
+            <Row leading={<Glyph icon={IconExternal} />} title="Open Vault" />
+          </a>
+        </Group>
+
+        <Group title="About">
+          <Row leading={<Glyph icon={IconOrbit} />} title="The math behind your keys" sub="A short film about prime numbers" chevron onClick={() => push({ name: 'primes' })} />
+          <a href="https://github.com/thedigamber/digamber-wallet" target="_blank" rel="noopener noreferrer" className="block">
+            <Row leading={<Glyph icon={IconCode} />} title="Source code" sub="Check that this wallet does what it says" trailing={<IconExternal size={17} className="text-ink-3" />} />
+          </a>
+          {config?.version && <Row leading={<HexMark size={36} />} title="Wallet version" trailing={<Value>{config.version}</Value>} />}
+        </Group>
+
+        <Group>
+          <Row leading={<Glyph icon={IconTrash} tone="bg-down/10 text-down" />} title="Remove wallet from this device" danger onClick={() => setSheet('remove')} />
+        </Group>
+        <div className="h-36" />
+      </div>
+
+      <Sheet open={sheet === 'lock'} onClose={close} title="Lock after">
+        <div className="space-y-1">
+          {AUTO_LOCK_CHOICES.map((m) => (
+            <Choice
+              key={m}
+              label={m === 1 ? '1 minute' : `${m} minutes`}
+              sub="without use"
+              selected={prefs.autoLockMin === m}
+              onClick={async () => {
+                await setPrefs({ autoLockMin: m });
+                close();
               }}
             />
-          </Item>
-        )}
-        <Item label="Lock after" value={`${prefs.autoLockMin} min`} onClick={() => setLockSheet(true)} />
-        <Item label="Lock now" onClick={lock} />
-      </Group>
-
-      <Group title="Vault">
-        {me?.signedIn ? (
-          <>
-            <Item label="Account" value={me.uid ? <span className="tnum">{me.uid}</span> : me.name || 'Signed in'} />
-            {linked ? (
-              <Item
-                label="Disconnect this wallet"
-                onClick={async () => {
-                  setLinkBusy(true);
-                  try {
-                    await api.unlink(address);
-                    await refreshMe();
-                    toast.show('Wallet disconnected from your Vault');
-                  } catch {
-                    toast.show('Could not disconnect. Try again.');
-                  } finally {
-                    setLinkBusy(false);
-                  }
-                }}
-              >
-                {linkBusy ? <span className="text-[14px] text-subtle">Working</span> : <IconChevron size={18} className="shrink-0 text-subtle" />}
-              </Item>
-            ) : (
-              <Item
-                label="Connect this wallet"
-                onClick={async () => {
-                  if (!session) return;
-                  setLinkBusy(true);
-                  try {
-                    await linkWallet(session.wallet);
-                    await refreshMe();
-                    toast.show('Wallet connected to your Vault');
-                  } catch (e) {
-                    toast.show(e instanceof Error ? e.message : 'Could not connect. Try again.');
-                  } finally {
-                    setLinkBusy(false);
-                  }
-                }}
-              >
-                {linkBusy ? <span className="text-[14px] text-subtle">Working</span> : <IconChevron size={18} className="shrink-0 text-subtle" />}
-              </Item>
-            )}
-          </>
-        ) : (
-          <Item label="Sign in to Vault" href={config?.signInUrl || config?.vaultUrl || VAULT_FALLBACK} />
-        )}
-        <Item label="Open Vault" href={config?.vaultUrl || VAULT_FALLBACK} />
-      </Group>
-
-      <Group title="Wallet">
-        <Item label="Wallet address" onClick={async () => toast.show((await copyText(address)) ? 'Address copied' : 'Copy failed')}>
-          <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[13.5px] text-muted">
-            {shortAddress(address)}
-            <IconCopy size={15} />
-          </span>
-        </Item>
-        <Item label="Show values in" value={prefs.currency} onClick={() => setCurrencySheet(true)} />
-        <Item label="Networks" value={String(CHAINS.length)} onClick={() => setNetworksSheet(true)} />
-        <Item label="Remove wallet from this device" danger onClick={() => setRemoveSheet(true)} />
-      </Group>
-
-      {config?.version && <p className="mt-6 px-5 text-[13px] text-subtle">Digamber Wallet {config.version}</p>}
-
-      <Sheet open={lockSheet} onClose={() => setLockSheet(false)} title="Lock after">
-        <ul className="divide-y divide-line">
-          {AUTO_LOCK_CHOICES.map((m) => (
-            <li key={m}>
-              <button
-                type="button"
-                aria-pressed={prefs.autoLockMin === m}
-                onClick={async () => {
-                  await setPrefs({ autoLockMin: m });
-                  setLockSheet(false);
-                }}
-                className="flex h-12 w-full items-center justify-between text-left text-[15.5px]"
-              >
-                {m === 1 ? '1 minute' : `${m} minutes`} without use
-                {prefs.autoLockMin === m && <span className="h-2 w-2 rounded-full bg-brass" aria-hidden="true" />}
-              </button>
-            </li>
           ))}
-        </ul>
+        </div>
       </Sheet>
 
-      <Sheet open={currencySheet} onClose={() => setCurrencySheet(false)} title="Show values in">
-        <ul className="divide-y divide-line">
+      <Sheet open={sheet === 'currency'} onClose={close} title="Show values in">
+        <div className="space-y-1">
           {currencies.map((c) => (
-            <li key={c}>
-              <button
-                type="button"
-                aria-pressed={prefs.currency === c}
-                onClick={async () => {
-                  await setPrefs({ currency: c });
-                  setCurrencySheet(false);
-                }}
-                className="flex h-12 w-full items-center justify-between text-left text-[15.5px]"
-              >
-                <span>
-                  {CURRENCY_NAMES[c] || c} <span className="text-subtle">{c}</span>
-                </span>
-                {prefs.currency === c && <span className="h-2 w-2 rounded-full bg-brass" aria-hidden="true" />}
-              </button>
-            </li>
+            <Choice
+              key={c}
+              label={CURRENCY_NAMES[c] || c}
+              sub={c}
+              selected={prefs.currency === c}
+              onClick={async () => {
+                await setPrefs({ currency: c });
+                close();
+              }}
+            />
           ))}
-        </ul>
+        </div>
       </Sheet>
 
-      <Sheet open={networksSheet} onClose={() => setNetworksSheet(false)} title="Networks">
-        <p className="text-[14.5px] leading-[1.5] text-muted">Your address is the same on every network below.</p>
-        <ul className="mt-3 divide-y divide-line">
-          {CHAINS.map((c) => (
-            <li key={c.id} className="flex h-12 items-center gap-3">
-              <ChainIcon chainId={c.id} size={24} />
-              <span className="flex-1 text-[15.5px] font-medium">{c.name}</span>
-              <span className="text-[13.5px] text-subtle">{c.native.symbol}</span>
-            </li>
+      <Sheet open={sheet === 'appearance'} onClose={close} title="Appearance">
+        <div className="space-y-1">
+          {(['system', 'light', 'dark'] as Appearance[]).map((a) => (
+            <Choice
+              key={a}
+              label={appearanceLabel[a]}
+              selected={prefs.appearance === a}
+              onClick={async () => {
+                await setPrefs({ appearance: a });
+                close();
+              }}
+            />
           ))}
-        </ul>
+        </div>
       </Sheet>
 
       <Sheet
-        open={removeSheet}
+        open={sheet === 'remove'}
         onClose={() => {
-          setRemoveSheet(false);
+          close();
           setConfirmText('');
         }}
         title="Remove wallet"
         busy={removing}
       >
-        <p className="text-[15px] leading-[1.55] text-muted">The wallet is deleted from this device. Your coins stay on the blockchain and come back when you restore the wallet with your 12 words.</p>
+        <p className="text-[15px] leading-[1.55] text-ink-2">The wallet is deleted from this device. Your coins stay on the blockchain and come back when you restore the wallet with your recovery phrase.</p>
         <Notice tone="warn" className="mt-4">
           Without the recovery phrase, nobody can get this wallet back. Not even Digamber.
         </Notice>
         <div className="mt-4">
           <Field label='Type "remove" to confirm' value={confirmText} onChange={setConfirmText} />
         </div>
-        <Btn
+        <Button
           kind="danger"
           className="mt-5"
           loading={removing}
@@ -251,9 +250,64 @@ export function SettingsTab() {
           }}
         >
           Remove wallet
-        </Btn>
+        </Button>
       </Sheet>
     </div>
+  );
+}
+
+export function Addresses() {
+  const { back } = useNav();
+  const { session, prefs, setSolPath } = useWallet();
+  const toast = useToast();
+  const [solBusy, setSolBusy] = useState(false);
+  const groups: Array<{ title: string; ids: string[]; sub: string }> = [
+    { title: 'Bitcoin', ids: ['btc'], sub: 'Native SegWit' },
+    { title: 'Ethereum and EVM networks', ids: ['1'], sub: `Same address on ${NETWORKS.filter((n) => n.family === 'evm').length} networks` },
+    { title: 'Solana', ids: ['sol'], sub: prefs.solPath === 'tw' ? 'Standard account' : 'Phantom style account' },
+    { title: 'TRON', ids: ['tron'], sub: 'TRC-20 tokens use this address' },
+    { title: 'Litecoin', ids: ['ltc'], sub: 'Native SegWit' },
+    { title: 'Dogecoin', ids: ['doge'], sub: 'Legacy address' },
+  ];
+  return (
+    <Page title="Your addresses" onBack={back} large>
+      <p className="px-5 text-[15px] leading-[1.55] text-ink-2">One recovery phrase, an address for each kind of network. Tap to copy.</p>
+      <Group>
+        {groups.map((g) => {
+          const a = addressFor(session?.addresses, g.ids[0]) || '';
+          return (
+            <Row
+              key={g.title}
+              leading={<NetBadge net={g.ids[0]} size={36} className="ring-0" />}
+              title={g.title}
+              sub={<span className="mono-addr text-[12.5px]">{shortAddress(a, 10, 8)}</span>}
+              trailing={<CopyButton onCopy={() => copyText(a)} label={`Copy ${g.title} address`} />}
+            />
+          );
+        })}
+      </Group>
+      <Group title="Solana address type" note="Pick Phantom style if you first made this wallet in Phantom or Solflare and your Solana coins do not show.">
+        <div className="p-3">
+          <Segmented
+            id="sol-path"
+            value={prefs.solPath}
+            className="w-full"
+            onChange={async (v) => {
+              if (solBusy) return;
+              setSolBusy(true);
+              await setSolPath(v);
+              setSolBusy(false);
+              toast.show('Solana address changed', 'success');
+            }}
+            options={[
+              { value: 'tw', label: 'Standard' },
+              { value: 'phantom', label: 'Phantom style' },
+            ]}
+          />
+        </div>
+      </Group>
+      <p className="px-7 pt-4 text-[13px] leading-[1.5] text-ink-3">{network('1') && `EVM networks include ${NETWORKS.filter((n) => n.family === 'evm').slice(0, 6).map((n) => n.name).join(', ')} and more.`}</p>
+    </Page>
   );
 }
 
@@ -265,6 +319,7 @@ export function ShowPhrase() {
   const [veiled, setVeiled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
   const check = async () => {
     if (!pw || busy) return;
     setBusy(true);
@@ -273,24 +328,29 @@ export function ShowPhrase() {
     setBusy(false);
     setPw('');
     if (good) setOk(true);
-    else setError('That password is not right.');
+    else {
+      setError('That password is not right.');
+      setShake((s) => s + 1);
+    }
   };
   return (
-    <Screen
+    <Page
+      title="Recovery phrase"
+      onBack={back}
+      large
       footer={
         ok ? (
-          <Btn kind="line" onClick={back}>
+          <Button kind="secondary" onClick={back}>
             Done
-          </Btn>
+          </Button>
         ) : (
-          <Btn loading={busy} disabled={!pw} onClick={check}>
+          <Button loading={busy} disabled={!pw} onClick={check}>
             Continue
-          </Btn>
+          </Button>
         )
       }
     >
-      <TopBar title="Recovery phrase" onBack={back} />
-      <div className="px-5 pt-2 pb-4">
+      <div className="px-5">
         {ok && session ? (
           <>
             <Notice tone="warn">Anyone who sees these words can take everything in this wallet. Digamber will never ask for them.</Notice>
@@ -306,12 +366,12 @@ export function ShowPhrase() {
               check();
             }}
           >
-            <p className="text-[15px] leading-[1.55] text-muted">Enter your password to see the 12 words.</p>
-            <Field label="Password" type="password" value={pw} onChange={setPw} autoComplete="current-password" autoFocus error={error} onEnter={check} />
+            <p className="text-[15px] leading-[1.55] text-ink-2">Enter your password to see your recovery phrase.</p>
+            <Field label="Password" type="password" value={pw} onChange={setPw} autoComplete="current-password" autoFocus error={error} onEnter={check} shake={shake} />
           </form>
         )}
       </div>
-    </Screen>
+    </Page>
   );
 }
 
@@ -324,6 +384,7 @@ export function ChangePassword() {
   const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
   const ready = current.length > 0 && next.length >= 8 && next === again;
   const submit = async () => {
     if (!ready || busy) return;
@@ -331,30 +392,33 @@ export function ChangePassword() {
     setError(null);
     try {
       await changePassword(current, next);
-      toast.show('Password changed');
+      toast.show('Password changed', 'success');
       back();
     } catch {
       setError('Your current password is not right.');
+      setShake((s) => s + 1);
       setBusy(false);
     }
   };
   return (
-    <Screen
+    <Page
+      title="Change password"
+      onBack={back}
+      large
       footer={
-        <Btn loading={busy} disabled={!ready} onClick={submit}>
-          {busy ? 'Saving' : 'Change password'}
-        </Btn>
+        <Button loading={busy} disabled={!ready} onClick={submit}>
+          Change password
+        </Button>
       }
     >
-      <TopBar title="Change password" onBack={back} />
       <form
-        className="space-y-5 px-5 pt-2 pb-4"
+        className="space-y-5 px-5"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <Field label="Current password" type="password" value={current} onChange={setCurrent} autoComplete="current-password" autoFocus error={error} />
+        <Field label="Current password" type="password" value={current} onChange={setCurrent} autoComplete="current-password" autoFocus error={error} shake={shake} />
         <div>
           <Field label="New password" type="password" value={next} onChange={setNext} autoComplete="new-password" error={next && next.length < 8 ? 'Use at least 8 characters.' : null} />
           <StrengthBar password={next} />
@@ -362,6 +426,6 @@ export function ChangePassword() {
         <Field label="Type it again" type="password" value={again} onChange={setAgain} autoComplete="new-password" error={again && next !== again ? 'The two passwords are not the same.' : null} onEnter={submit} />
         <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
       </form>
-    </Screen>
+    </Page>
   );
 }

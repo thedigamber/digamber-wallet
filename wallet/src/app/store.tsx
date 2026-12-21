@@ -2,9 +2,11 @@ import { HDNodeWallet } from 'ethers';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { randomBytes, wipe } from '../core/bytes';
 import { askToKeepStorage, idbClear, idbGet, idbSet } from '../core/idb';
+import { deriveAddresses, type Addresses, type SolPath } from '../core/keys';
 import { evmAccount, normalizePhrase } from '../core/phrase';
 import { KeyBox, addDeviceKey, changePassword as rewrapPassword, createKeyBox, removeDeviceKey, unlockWithDeviceKey, unlockWithPassword } from '../core/seal';
-import { Token } from '../chain/chains';
+import type { Asset } from '../chain/assets';
+import { network } from '../chain/networks';
 import { Me, WalletConfig, api } from './api';
 import { fingerprintForget, fingerprintLoad, fingerprintSave, fingerprintStatus } from './bridge';
 
@@ -15,25 +17,44 @@ export interface StoredWallet {
   imported: boolean;
 }
 
+export interface LegacyToken {
+  chainId: number;
+  address: string | null;
+  symbol: string;
+  name: string;
+  decimals: number;
+}
+
+export type Appearance = 'system' | 'light' | 'dark';
+
 export interface Prefs {
   currency: string;
   autoLockMin: number;
-  custom: Token[];
+  custom: LegacyToken[];
+  assets?: Asset[];
+  hidden?: string[];
+  appearance: Appearance;
+  hideBalance: boolean;
+  solPath: SolPath;
+  solChecked?: boolean;
+  sounds?: boolean;
 }
 
 export interface Session {
   phrase: string;
   wallet: HDNodeWallet;
   address: string;
+  addresses: Addresses;
+  solPath: SolPath;
   dek: Uint8Array;
 }
 
 export type Phase = 'boot' | 'new' | 'locked' | 'open';
 
-const DEFAULT_PREFS: Prefs = { currency: 'USD', autoLockMin: 5, custom: [] };
+const DEFAULT_PREFS: Prefs = { currency: 'USD', autoLockMin: 5, custom: [], appearance: 'system', hideBalance: false, solPath: 'tw' };
 export const AUTO_LOCK_CHOICES = [1, 5, 15, 60];
 
-interface Ctx {
+export interface WalletApi {
   phase: Phase;
   stored: StoredWallet | null;
   session: Session | null;
@@ -41,7 +62,8 @@ interface Ctx {
   config: WalletConfig | null;
   me: Me | null;
   fingerprint: { available: boolean; saved: boolean };
-  createWallet: (phrase: string, password: string, imported: boolean) => Promise<void>;
+  addressOf: (net: string) => string | null;
+  createWallet: (phrase: string, password: string, imported: boolean, hold?: Promise<unknown>) => Promise<void>;
   unlock: (password: string) => Promise<void>;
   unlockWithFingerprint: () => Promise<boolean>;
   checkPassword: (password: string) => Promise<boolean>;
@@ -50,20 +72,33 @@ interface Ctx {
   changePassword: (current: string, next: string) => Promise<void>;
   setFingerprint: (on: boolean) => Promise<boolean>;
   setPrefs: (patch: Partial<Prefs>) => Promise<void>;
+  setSolPath: (path: SolPath) => Promise<void>;
   refreshMe: () => Promise<void>;
 }
 
-const WalletCtx = createContext<Ctx | null>(null);
+export const WalletCtx = createContext<WalletApi | null>(null);
 
-export function useWallet(): Ctx {
+export function useWallet(): WalletApi {
   const c = useContext(WalletCtx);
   if (!c) throw new Error('Wallet context is missing');
   return c;
 }
 
-function openSession(phrase: string, dek: Uint8Array): Session {
+export function addressFor(addresses: Addresses | null | undefined, net: string): string | null {
+  if (!addresses) return null;
+  const n = network(net);
+  if (!n) return null;
+  if (n.family === 'evm') return addresses.evm;
+  if (n.family === 'sol') return addresses.sol;
+  if (n.family === 'tron') return addresses.tron;
+  return addresses[n.coin];
+}
+
+function openSession(phrase: string, dek: Uint8Array, solPath: SolPath): Session {
   const wallet = evmAccount(phrase);
-  return { phrase, wallet, address: wallet.address, dek };
+  const addresses = deriveAddresses(phrase, solPath);
+  if (addresses.evm !== wallet.address) throw new Error('Key check failed');
+  return { phrase, wallet, address: wallet.address, addresses, solPath, dek };
 }
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
@@ -124,23 +159,35 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setPhase((p) => (p === 'open' ? 'locked' : p));
   }, []);
 
-  const createWallet = useCallback(async (phrase: string, password: string, imported: boolean) => {
-    const clean = normalizePhrase(phrase);
-    const { box, dek } = await createKeyBox(clean, password);
-    const s = openSession(clean, dek);
-    const record: StoredWallet = { box, address: s.address, createdAt: Date.now(), imported };
-    await idbSet('wallet', record);
-    askToKeepStorage().catch(() => false);
-    setStored(record);
-    setSession(s);
-    setPhase('open');
+  const savePrefs = useCallback(async (next: Prefs) => {
+    prefsRef.current = next;
+    setPrefsState(next);
+    await idbSet('prefs', next);
   }, []);
+
+  const createWallet = useCallback(
+    async (phrase: string, password: string, imported: boolean, hold?: Promise<unknown>) => {
+      const clean = normalizePhrase(phrase);
+      const { box, dek } = await createKeyBox(clean, password);
+      const fresh: Prefs = { ...DEFAULT_PREFS, currency: prefsRef.current.currency, appearance: prefsRef.current.appearance, sounds: prefsRef.current.sounds, solChecked: !imported };
+      const s = openSession(clean, dek, fresh.solPath);
+      const record: StoredWallet = { box, address: s.address, createdAt: Date.now(), imported };
+      await idbSet('wallet', record);
+      await savePrefs(fresh);
+      askToKeepStorage().catch(() => false);
+      if (hold) await hold;
+      setStored(record);
+      setSession(s);
+      setPhase('open');
+    },
+    [savePrefs],
+  );
 
   const unlock = useCallback(
     async (password: string) => {
       if (!stored) throw new Error('No wallet on this device.');
       const { secret, dek } = await unlockWithPassword(stored.box, password);
-      setSession(openSession(secret, dek));
+      setSession(openSession(secret, dek, prefsRef.current.solPath));
       setPhase('open');
     },
     [stored],
@@ -152,7 +199,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (!key) return false;
     try {
       const { secret, dek } = await unlockWithDeviceKey(stored.box, key);
-      setSession(openSession(secret, dek));
+      setSession(openSession(secret, dek, prefsRef.current.solPath));
       setPhase('open');
       return true;
     } catch {
@@ -229,12 +276,25 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     [stored],
   );
 
-  const setPrefs = useCallback(async (patch: Partial<Prefs>) => {
-    const next = { ...prefsRef.current, ...patch };
-    prefsRef.current = next;
-    setPrefsState(next);
-    await idbSet('prefs', next);
-  }, []);
+  const setPrefs = useCallback(
+    async (patch: Partial<Prefs>) => {
+      await savePrefs({ ...prefsRef.current, ...patch });
+    },
+    [savePrefs],
+  );
+
+  const setSolPath = useCallback(
+    async (path: SolPath) => {
+      const s = sessionRef.current;
+      await savePrefs({ ...prefsRef.current, solPath: path, solChecked: true });
+      if (s) {
+        const next = { ...s, addresses: deriveAddresses(s.phrase, path), solPath: path };
+        sessionRef.current = next;
+        setSession(next);
+      }
+    },
+    [savePrefs],
+  );
 
   useEffect(() => {
     if (phase !== 'open') return;
@@ -266,7 +326,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     };
   }, [phase, prefs.autoLockMin, lock]);
 
-  const value = useMemo<Ctx>(
+  const addressOf = useCallback((net: string) => addressFor(session?.addresses, net), [session]);
+
+  const value = useMemo<WalletApi>(
     () => ({
       phase,
       stored,
@@ -275,6 +337,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       config,
       me,
       fingerprint,
+      addressOf,
       createWallet,
       unlock,
       unlockWithFingerprint,
@@ -284,9 +347,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       changePassword,
       setFingerprint,
       setPrefs,
+      setSolPath,
       refreshMe,
     }),
-    [phase, stored, session, prefs, config, me, fingerprint, createWallet, unlock, unlockWithFingerprint, checkPassword, lock, removeWallet, changePassword, setFingerprint, setPrefs, refreshMe],
+    [phase, stored, session, prefs, config, me, fingerprint, addressOf, createWallet, unlock, unlockWithFingerprint, checkPassword, lock, removeWallet, changePassword, setFingerprint, setPrefs, setSolPath, refreshMe],
   );
 
   return <WalletCtx.Provider value={value}>{children}</WalletCtx.Provider>;

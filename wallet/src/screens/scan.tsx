@@ -1,15 +1,49 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { QrDecoder, createQrDecoder, decodeQrFromFile } from '../core/qrDecode';
-import { Btn, Notice, Sheet, Spinner } from '../ui/kit';
+import { nativeOf, sameAsset, type Asset } from '../chain/assets';
+import { parsePayment } from '../chain/uri';
+import { useHoldings } from '../app/holdings';
+import { useNav } from '../app/nav';
+import { Button, Notice, Sheet, Spinner, useToast } from '../ui/kit';
+import { haptic } from '../ui/motion';
 
-export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: () => void; onText: (text: string) => void }) {
+export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: () => void; onText?: (text: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const decoderRef = useRef<QrDecoder | null>(null);
   const [state, setState] = useState<'starting' | 'live' | 'blocked' | 'none'>('starting');
   const [note, setNote] = useState<string | null>(null);
-  const textRef = useRef(onText);
-  textRef.current = onText;
+  const [hit, setHit] = useState(false);
+  const nav = useNav();
+  const h = useHoldings();
+  const toast = useToast();
+
+  const handle = (text: string) => {
+    haptic('success');
+    setHit(true);
+    window.setTimeout(() => {
+      setHit(false);
+      if (onText) {
+        onText(text);
+        return;
+      }
+      const req = parsePayment(text);
+      if (!req) {
+        toast.show('This code is not a wallet address.', 'error');
+        return;
+      }
+      onClose();
+      let asset: Asset | undefined;
+      if (req.nets.length === 1) {
+        const net = req.nets[0];
+        asset = req.token ? h.holdings.find((x) => x.asset.net === net && x.asset.address && sameAsset(x.asset, { net, address: req.token as string }))?.asset : nativeOf(net);
+      }
+      nav.push({ name: 'send', asset, to: req.address, amount: req.amount });
+    }, 260);
+  };
+  const handleRef = useRef(handle);
+  handleRef.current = handle;
 
   useEffect(() => {
     if (!open) return;
@@ -59,11 +93,11 @@ export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: (
           const text = await decoder.decode(v, v.videoWidth, v.videoHeight);
           if (text && !stopped) {
             stop();
-            textRef.current(text);
+            handleRef.current(text);
             return;
           }
         }
-        timer = window.setTimeout(tick, 180);
+        timer = window.setTimeout(tick, 160);
       };
       tick();
     })();
@@ -76,7 +110,7 @@ export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: (
     try {
       const decoder = decoderRef.current ?? (decoderRef.current = await createQrDecoder());
       const text = await decodeQrFromFile(decoder, f);
-      if (text) textRef.current(text);
+      if (text) handleRef.current(text);
       else setNote('No QR code was found in that photo.');
     } catch {
       setNote('That photo could not be read.');
@@ -85,16 +119,30 @@ export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: (
 
   return (
     <Sheet open={open} onClose={onClose} title="Scan a QR code">
-      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-black">
+      <div className="relative aspect-square w-full overflow-hidden rounded-[24px] bg-black">
         <video ref={video} playsInline muted className="h-full w-full object-cover" />
         {state === 'starting' && (
-          <div className="absolute inset-0 flex items-center justify-center text-muted">
+          <div className="absolute inset-0 flex items-center justify-center text-white/60">
             <Spinner size={26} />
           </div>
         )}
-        {state === 'live' && <div className="pointer-events-none absolute inset-[18%] rounded-2xl border-2 border-white/70" aria-hidden="true" />}
+        {state === 'live' && (
+          <motion.div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[17%]"
+            animate={hit ? { scale: 0.92, opacity: 1 } : { scale: [1, 1.025, 1], opacity: 1 }}
+            transition={hit ? { type: 'spring', stiffness: 500, damping: 24 } : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            {['left-0 top-0 border-l-[3px] border-t-[3px] rounded-tl-[22px]', 'right-0 top-0 border-r-[3px] border-t-[3px] rounded-tr-[22px]', 'left-0 bottom-0 border-l-[3px] border-b-[3px] rounded-bl-[22px]', 'right-0 bottom-0 border-r-[3px] border-b-[3px] rounded-br-[22px]'].map((c) => (
+              <span key={c} className={`absolute h-10 w-10 ${hit ? 'border-[#3ddc97]' : 'border-white'} ${c}`} />
+            ))}
+          </motion.div>
+        )}
+        <AnimatePresence>
+          {hit && <motion.div className="absolute inset-0 bg-white" initial={{ opacity: 0.5 }} animate={{ opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }} />}
+        </AnimatePresence>
         {(state === 'blocked' || state === 'none') && (
-          <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[15px] leading-[1.5] text-muted">
+          <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[15px] leading-[1.5] text-white/70">
             {state === 'blocked' ? 'Camera access is off for this site. Allow the camera in your browser settings, or pick a photo of the code.' : 'This device has no camera we can use. Pick a photo of the code instead.'}
           </div>
         )}
@@ -105,9 +153,9 @@ export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: (
         </Notice>
       )}
       <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-      <Btn kind="line" className="mt-4" onClick={() => file.current?.click()}>
+      <Button kind="secondary" size="md" className="mt-4" onClick={() => file.current?.click()}>
         Pick a photo of the code
-      </Btn>
+      </Button>
     </Sheet>
   );
 }

@@ -1,224 +1,195 @@
-import { useState } from 'react';
-import { CHAINS, Token, USDT_BSC, allTokens, chainById, explorerAddress, tokenKey } from '../chain/chains';
-import { readToken } from '../chain/balances';
-import { formatAmount, formatFiat, shortAddress } from '../chain/format';
-import { readClipboard } from '../app/clipboard';
-import { useHoldings, useMoney } from '../app/holdings';
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { assetKey, priceId, type Asset } from '../chain/assets';
+import { formatAmount, formatPct, shortAddress } from '../chain/format';
+import { addressUrl, mustNetwork, standardOf, tokenUrl } from '../chain/networks';
+import { api, type ChartRange } from '../app/api';
+import { copyText } from '../app/clipboard';
+import { useHoldings } from '../app/holdings';
 import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
-import { ChainIcon, CoinIcon } from '../ui/coin';
-import { IconExternal, IconMove, IconPaste, IconReceive, IconSend, IconTrash } from '../ui/icons';
-import { Btn, CircleAction, Field, Notice, Row, Screen, TopBar, cx, useToast } from '../ui/kit';
-import { ActivityRow } from './home';
+import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
+import { PriceChart, type Point } from '../ui/chart';
+import { IconExternal, IconReceive, IconSend } from '../ui/icons';
+import { Button, CopyButton, Detail, Page, Segmented, Skeleton, Tag, cx } from '../ui/kit';
+import { spring } from '../ui/motion';
+import { Rolling } from '../ui/number';
+import { ActivityRow, ItemSheet } from './home';
 
-export function Coin({ k }: { k: string }) {
-  const { back, push } = useNav();
-  const { prefs, setPrefs } = useWallet();
-  const { holdings, activity, fiat } = useHoldings();
-  const { currency } = useMoney();
-  const toast = useToast();
-  const h = holdings.find((x) => tokenKey(x.token) === k);
-  if (!h) {
-    return (
-      <Screen>
-        <TopBar title="Coin" onBack={back} />
-        <p className="px-5 pt-8 text-center text-[15px] text-muted">This coin is no longer in your list.</p>
-      </Screen>
-    );
-  }
-  const t = h.token;
-  const chain = chainById(t.chainId);
-  const stable = t.symbol === 'USDT' || t.symbol === 'USDC';
-  const isVaultCoin = tokenKey(t) === tokenKey(USDT_BSC);
-  const items = activity.filter((i) => i.token === k);
-  return (
-    <Screen>
-      <TopBar title={`${t.symbol} on ${chain.name}`} onBack={back} />
-      <section className="px-5 pt-4">
-        <div className="flex items-center gap-3">
-          <CoinIcon token={t} size={44} />
-          <div className="min-w-0">
-            <p className="tnum truncate text-[28px] font-semibold leading-tight tracking-[-0.01em]">
-              {formatAmount(h.raw, t.decimals, { stable, max: stable ? 2 : 8 })} <span className="text-[18px] font-medium text-muted">{t.symbol}</span>
-            </p>
-            <p className="tnum text-[14px] text-subtle">{h.usd === null ? t.name : formatFiat(fiat(h.usd), currency)}</p>
-          </div>
-        </div>
-        <div className="mt-6 flex justify-around">
-          <CircleAction label="Receive" icon={IconReceive} primary onClick={() => push({ name: 'receive', key: k })} />
-          <CircleAction label="Send" icon={IconSend} onClick={() => push({ name: 'send', key: k })} />
-          {isVaultCoin && <CircleAction label="Vault" icon={IconMove} onClick={() => push({ name: 'transfer' })} />}
-        </div>
-      </section>
+const chartCache = new Map<string, { at: number; points: Point[] }>();
 
-      <section className="mt-7 px-5">
-        <h2 className="text-[16px] font-semibold">About</h2>
-        <div className="mt-1 divide-y divide-line border-y border-line">
-          <Row label="Name">{t.name}</Row>
-          <Row label="Network">
-            <span className="inline-flex items-center gap-2">
-              <ChainIcon chainId={t.chainId} size={18} />
-              {chain.name}
-            </span>
-          </Row>
-          <Row label="Contract">
-            {t.address ? (
-              <a href={explorerAddress(t.chainId, t.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-mono text-[14px] hover:text-brass">
-                {shortAddress(t.address, 8, 6)}
-                <IconExternal size={15} />
-              </a>
-            ) : (
-              <span className="text-muted">Network coin</span>
-            )}
-          </Row>
-        </div>
-      </section>
-
-      <section className="mt-7 pb-6">
-        <h2 className="px-5 text-[16px] font-semibold">Activity</h2>
-        {items.length ? (
-          <ul className="mt-1">
-            {items.slice(0, 50).map((i) => (
-              <ActivityRow key={i.id} item={i} onOpen={() => push({ name: 'item', id: i.id })} />
-            ))}
-          </ul>
-        ) : (
-          <p className="px-5 pt-2 text-[14.5px] text-subtle">No {t.symbol} activity on {chain.name} yet.</p>
-        )}
-        {t.custom && (
-          <div className="px-5 pt-6">
-            <Btn
-              kind="danger"
-              small
-              onClick={async () => {
-                await setPrefs({ custom: prefs.custom.filter((c) => tokenKey(c) !== k) });
-                toast.show(`${t.symbol} removed from your list`);
-                back();
-              }}
-            >
-              <IconTrash size={18} />
-              Remove from my list
-            </Btn>
-          </div>
-        )}
-      </section>
-    </Screen>
-  );
+function useChart(id: string | null, range: ChartRange): { points: Point[] | null; failed: boolean } {
+  const key = `${id}|${range}`;
+  const [state, setState] = useState<{ key: string; points: Point[] | null; failed: boolean }>(() => {
+    const c = chartCache.get(key);
+    return { key, points: c ? c.points : null, failed: false };
+  });
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    const c = chartCache.get(key);
+    if (c && Date.now() - c.at < 120_000) {
+      setState({ key, points: c.points, failed: false });
+      return;
+    }
+    setState((s) => (s.key === key ? s : { key, points: c ? c.points : null, failed: false }));
+    api
+      .chart(id, range)
+      .then((r) => {
+        if (!alive) return;
+        const pts = (r.points || []).filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0);
+        chartCache.set(key, { at: Date.now(), points: pts });
+        setState({ key, points: pts, failed: pts.length < 2 });
+      })
+      .catch(() => alive && setState({ key, points: null, failed: true }));
+    return () => {
+      alive = false;
+    };
+  }, [id, range, key]);
+  return state.key === key ? { points: state.points, failed: state.failed } : { points: null, failed: false };
 }
 
-export function AddToken() {
-  const { back } = useNav();
-  const { prefs, setPrefs } = useWallet();
-  const toast = useToast();
-  const [chainId, setChainId] = useState(56);
-  const [address, setAddress] = useState('');
-  const [found, setFound] = useState<Token | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const known = found ? allTokens(prefs.custom).some((x) => tokenKey(x) === tokenKey(found)) : false;
+const RANGE_LABEL: Record<ChartRange, string> = { '1D': 'today', '1W': 'past week', '1M': 'past month', '1Y': 'past year' };
 
-  const look = async (chain = chainId, text = address) => {
-    setFound(null);
-    setError(null);
-    if (!text.trim()) return;
-    setBusy(true);
-    try {
-      setFound(await readToken(chain, text.trim()));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'This token could not be read.');
-    } finally {
-      setBusy(false);
-    }
-  };
+function when(t: number, range: ChartRange): string {
+  const d = new Date(t);
+  if (range === '1D') return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (range === '1W') return d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: range === '1Y' ? 'numeric' : undefined });
+}
+
+export function Coin({ asset }: { asset: Asset }) {
+  const h = useHoldings();
+  const nav = useNav();
+  const { prefs, addressOf } = useWallet();
+  const n = mustNetwork(asset.net);
+  const holding = h.holdingOf(asset);
+  const raw = holding?.raw ?? 0n;
+  const price = h.priceOf(asset);
+  const pid = priceId(asset);
+  const [range, setRange] = useState<ChartRange>('1D');
+  const { points, failed } = useChart(price !== null ? pid : null, range);
+  const [scrub, setScrub] = useState<Point | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const k = assetKey(asset);
+  const items = useMemo(() => h.activity.filter((i) => i.asset === k), [h.activity, k]);
+  const mine = addressOf(asset.net);
+  const hide = prefs.hideBalance;
+
+  const first = points && points.length > 1 ? points[0][1] : null;
+  const shown = scrub ? scrub[1] : price;
+  const rangeChange = first !== null && shown !== null ? ((shown - first) / first) * 100 : range === '1D' ? h.change24Of(asset) : null;
+  const usd = holding?.usd ?? null;
 
   return (
-    <Screen
-      footer={
-        found && !known ? (
-          <Btn
-            onClick={async () => {
-              await setPrefs({ custom: [...prefs.custom, found] });
-              toast.show(`${found.symbol} added`);
-              back();
-            }}
-          >
-            Add {found.symbol}
-          </Btn>
-        ) : (
-          <Btn loading={busy} disabled={!address.trim() || known} onClick={() => look()}>
-            Find token
-          </Btn>
-        )
-      }
-    >
-      <TopBar title="Add a token" onBack={back} />
-      <div className="space-y-5 px-5 pt-2 pb-4">
-        <fieldset>
-          <legend className="mb-1.5 text-[14px] font-medium text-muted">Network</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {CHAINS.map((c) => {
-              const on = c.id === chainId;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => {
-                    setChainId(c.id);
-                    if (address.trim()) look(c.id, address);
-                  }}
-                  className={cx('flex h-11 items-center gap-2 rounded-xl px-3 text-[14.5px] font-medium', on ? 'bg-surface-3 text-fg ring-1 ring-brass/60' : 'bg-surface-2 text-muted hover:text-fg')}
-                >
-                  <ChainIcon chainId={c.id} size={20} />
-                  {c.name}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-        <Field
-          label="Token contract address"
-          value={address}
-          onChange={(v) => {
-            setAddress(v);
-            setFound(null);
-            setError(null);
-          }}
-          placeholder="0x..."
-          mono
-          error={error}
-          onEnter={() => look()}
-          trailing={
-            <button
-              type="button"
-              onClick={async () => {
-                const text = await readClipboard();
-                if (text) {
-                  setAddress(text.trim());
-                  look(chainId, text.trim());
-                }
-              }}
-              aria-label="Paste address"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-subtle hover:bg-surface-3 hover:text-fg"
-            >
-              <IconPaste size={19} />
-            </button>
-          }
-        />
-        {found && (
-          <div className="flex items-center gap-3 rounded-xl bg-surface p-4">
-            <CoinIcon token={found} size={40} />
-            <div className="min-w-0">
-              <p className="truncate text-[15.5px] font-semibold">{found.symbol}</p>
-              <p className="truncate text-[13.5px] text-subtle">
-                {found.name}, {found.decimals} decimals
-              </p>
+    <Page title={asset.symbol} onBack={nav.back} surface="sheet" revealTitle>
+      <div className="px-5">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="flex items-center gap-3.5 pt-1">
+          <AssetIcon asset={asset} size={52} />
+          <div className="min-w-0">
+            <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.02em]">{asset.name}</h1>
+            <div className="mt-1 flex items-center gap-1.5 text-[14px] text-ink-3">
+              <span className="font-medium">{asset.symbol}</span>
+              {asset.address ? <Tag>{`${n.name} ${standardOf(n)}`}</Tag> : needsBadge(asset) ? <Tag>{n.name}</Tag> : null}
             </div>
           </div>
+        </motion.div>
+
+        {price !== null ? (
+          <section className="mt-6">
+            <div className="text-[34px] font-semibold leading-none tracking-[-0.035em]">{shown !== null && <Rolling text={h.priceText(shown)} instant={Boolean(scrub)} />}</div>
+            <div className="mt-2 flex h-5 items-center gap-2 text-[14.5px] tnum">
+              {rangeChange !== null && <span className={cx('font-semibold', rangeChange > 0.005 ? 'text-up' : rangeChange < -0.005 ? 'text-down' : 'text-ink-3')}>{formatPct(rangeChange)}</span>}
+              <span className="text-ink-3">{scrub ? when(scrub[0], range) : RANGE_LABEL[range]}</span>
+            </div>
+            <div className="-mx-5 mt-4">
+              <AnimatePresence mode="wait" initial={false}>
+                {points && points.length > 1 ? (
+                  <motion.div key="c" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <PriceChart points={points} onScrub={setScrub} version={range} />
+                  </motion.div>
+                ) : failed ? (
+                  <motion.div key="f" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex h-[180px] items-center justify-center text-[14px] text-ink-3">
+                    Price history is not available right now.
+                  </motion.div>
+                ) : (
+                  <motion.div key="l" exit={{ opacity: 0 }} className="px-5">
+                    <Skeleton className="h-[180px] w-full rounded-2xl" />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+            <Segmented
+              id="chart-range"
+              value={range}
+              onChange={setRange}
+              className="mt-3 w-full"
+              small
+              options={(['1D', '1W', '1M', '1Y'] as ChartRange[]).map((r) => ({ value: r, label: r }))}
+            />
+          </section>
+        ) : (
+          <p className="mt-6 rounded-2xl bg-raised px-4 py-3.5 text-[14.5px] leading-[1.5] text-ink-2">We do not have a price for this coin yet. Your balance is still correct.</p>
         )}
-        {found && known && <Notice tone="info">{found.symbol} on {chainById(found.chainId).name} is already in your list.</Notice>}
-        {found && !known && <Notice tone="warn">Anyone can create a token with any name. Add only tokens you trust, and check the contract address with its official source.</Notice>}
+
+        <section className="mt-6 rounded-[22px] bg-raised p-4">
+          <p className="text-[13.5px] font-medium text-ink-3">Your balance</p>
+          <div className="mt-1.5 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-[24px] font-semibold tracking-[-0.02em] tnum">{hide ? '••••••' : usd !== null ? h.money(usd) : formatAmount(raw, asset.decimals)}</p>
+              <p className="mt-0.5 truncate text-[14.5px] text-ink-3 tnum">{hide ? '••••' : `${formatAmount(raw, asset.decimals)} ${asset.symbol}`}</p>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <Button size="md" icon={IconSend} onClick={() => nav.push({ name: 'send', asset })}>
+              Send
+            </Button>
+            <Button size="md" kind="secondary" icon={IconReceive} className="bg-sheet" onClick={() => nav.push({ name: 'receive', asset })}>
+              Receive
+            </Button>
+          </div>
+        </section>
+
+        <section className="mt-6">
+          <h2 className="pb-1 text-[17px] font-semibold tracking-[-0.01em]">About</h2>
+          <div className="divide-y divide-line">
+            <Detail label="Network">
+              <span className="inline-flex items-center gap-2">
+                <NetBadge net={n.id} size={18} className="ring-0" />
+                {n.name}
+              </span>
+            </Detail>
+            {asset.address && (
+              <Detail label="Contract">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="mono-addr text-[13.5px]">{shortAddress(asset.address, 6, 6)}</span>
+                  <CopyButton kind="plain" className="h-8 w-8" onCopy={() => copyText(asset.address as string)} label="Copy contract address" />
+                </span>
+              </Detail>
+            )}
+            {mine && (
+              <a href={asset.address ? tokenUrl(n, asset.address) : addressUrl(n, mine)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between py-3.5 text-[15px] font-medium hover:text-ink-2">
+                View on explorer
+                <IconExternal size={17} className="text-ink-3" />
+              </a>
+            )}
+          </div>
+        </section>
+
+        <section className="mt-5">
+          <h2 className="pb-1 text-[17px] font-semibold tracking-[-0.01em]">Activity</h2>
+          {items.length === 0 ? (
+            <p className="py-6 text-center text-[14.5px] text-ink-3">No {asset.symbol} activity in this wallet yet.</p>
+          ) : (
+            <div className="-mx-5">
+              {items.slice(0, 30).map((i) => (
+                <ActivityRow key={i.id} item={i} onOpen={setOpen} hide={hide} />
+              ))}
+            </div>
+          )}
+        </section>
       </div>
-    </Screen>
+      <ItemSheet item={items.find((i) => i.id === open) ?? null} onClose={() => setOpen(null)} />
+    </Page>
   );
 }

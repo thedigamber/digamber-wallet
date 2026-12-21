@@ -67,3 +67,27 @@ export function shortAddress(address: string, head = 6, tail = 4): string {
   if (!address || address.length <= head + tail + 1) return address;
   return `${address.slice(0, head)}…${address.slice(-tail)}`;
 }
+
+export function formatPrice(value: number, currency: string): string {
+  if (!Number.isFinite(value) || value <= 0) return formatFiat(0, currency);
+  if (value >= 1) return formatFiat(value, currency);
+  const digits = Math.min(10, Math.max(4, 2 - Math.floor(Math.log10(value)) + 2));
+  try {
+    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumSignificantDigits: 4, maximumFractionDigits: digits } as Intl.NumberFormatOptions).format(value);
+  } catch {
+    return formatFiat(value, currency);
+  }
+}
+
+export function formatPct(p: number): string {
+  if (!Number.isFinite(p)) return '0.00%';
+  const v = Math.abs(p) < 0.005 ? 0 : p;
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
+}
+
+export function compactAmount(raw: bigint, decimals: number): string {
+  const v = toNumber(raw, decimals);
+  if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+  return formatAmount(raw, decimals);
+}

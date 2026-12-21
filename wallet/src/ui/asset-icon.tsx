@@ -1,0 +1,51 @@
+import { useState } from 'react';
+import { logoPath, type Asset } from '../chain/assets';
+import { netIcon, network } from '../chain/networks';
+
+const HOME: Record<string, string> = { ETH: '1', BNB: '56' };
+
+const TONES = ['#3b5bdb', '#0b7285', '#5f3dc4', '#c2255c', '#2b8a3e', '#e8590c', '#1864ab', '#862e9c', '#5c940d', '#a61e4d', '#364fc7', '#087f5b'];
+
+function tone(text: string): string {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return TONES[h % TONES.length];
+}
+
+export function Monogram({ text, size }: { text: string; size: number }) {
+  const label = (text || '?').replace(/[^A-Za-z0-9$]/g, '').slice(0, text.length > 4 ? 2 : 3).toUpperCase() || '?';
+  return (
+    <span className="inline-flex items-center justify-center rounded-full font-semibold text-white" style={{ width: size, height: size, background: tone(text), fontSize: Math.round(size * (label.length > 2 ? 0.28 : 0.36)) }}>
+      {label}
+    </span>
+  );
+}
+
+export function NetBadge({ net, size = 16, className = '' }: { net: string; size?: number; className?: string }) {
+  return <img src={netIcon(net)} alt="" width={size} height={size} draggable={false} className={`rounded-full ring-2 ring-sheet ${className}`} />;
+}
+
+export function needsBadge(a: Asset): boolean {
+  if (a.address) return true;
+  const n = network(a.net);
+  if (!n) return false;
+  const home = HOME[n.symbol];
+  return home !== undefined && home !== n.id;
+}
+
+export function AssetIcon({ asset, size = 42, badge = true, className = '' }: { asset: Asset; size?: number; badge?: boolean; className?: string }) {
+  const src = logoPath(asset);
+  const [failed, setFailed] = useState<string | null>(null);
+  const showImg = src && failed !== src;
+  const b = Math.max(14, Math.round(size * 0.4));
+  return (
+    <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>
+      {showImg ? (
+        <img src={src} alt="" width={size} height={size} draggable={false} loading="lazy" decoding="async" onError={() => setFailed(src)} className="rounded-full bg-raised object-cover" style={{ width: size, height: size }} />
+      ) : (
+        <Monogram text={asset.symbol} size={size} />
+      )}
+      {badge && needsBadge(asset) && <NetBadge net={asset.net} size={b} className="absolute -bottom-0.5 -right-1" />}
+    </span>
+  );
+}

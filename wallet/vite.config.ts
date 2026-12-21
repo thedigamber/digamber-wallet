@@ -16,9 +16,12 @@ export default defineConfig({
         assetFileNames: 'assets/[name]-[hash].[ext]',
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (/node_modules\/(ethers|@noble|@adraffy)\//.test(id)) return 'chain';
+          if (/node_modules\/(ethers|@adraffy)\//.test(id)) return 'chain';
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
-          return 'vendor';
+          if (/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//.test(id)) return 'motion';
+          if (/node_modules\/(@scure\/btc-signer|micro-packed)\//.test(id)) return 'btc';
+          if (/node_modules\/(@noble|@scure\/base)\//.test(id)) return 'crypto';
+          return undefined;
         },
       },
     },

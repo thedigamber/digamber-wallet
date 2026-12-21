@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { USDT_BSC } from '../chain/chains';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { motion } from 'motion/react';
+import { VAULT_COIN } from '../chain/assets';
 import { formatAmount, parseAmount, toDecimal, trimDecimal } from '../chain/format';
-import { SendError, SendPlan, checkPlan, planSend, sendPlan } from '../chain/send';
+import { SendError, checkPlan, planSend, sendPlan, type SendPlan } from '../chain/engine';
 import { itemFor } from '../app/activity';
 import { ApiError, VaultInfo, api } from '../app/api';
 import { useHoldings } from '../app/holdings';
@@ -9,9 +10,11 @@ import { isLinked, linkWallet } from '../app/link';
 import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { toB64 } from '../core/bytes';
-import { HexMark } from '../ui/brand';
+import { AssetIcon } from '../ui/asset-icon';
+import { HexMark, VAULT_FALLBACK } from '../ui/brand';
 import { IconFlip } from '../ui/icons';
-import { Btn, Field, HoldBtn, Notice, Row, Screen, Sheet, Spinner, TopBar } from '../ui/kit';
+import { Button, Detail, Field, HoldButton, Notice, Page, Sheet, Spinner } from '../ui/kit';
+import { haptic, spring } from '../ui/motion';
 import { FeeText, Sent, useSettleRefresh } from './send';
 
 function newKey(): string {
@@ -22,14 +25,28 @@ function newKey(): string {
 
 function Side({ label, name, amount, vault }: { label: string; name: string; amount: string | null; vault?: boolean }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-4">
-      <HexMark size={32} tone={vault ? 'vault' : 'brass'} />
+    <motion.div layout transition={spring.ui} className="flex items-center gap-3.5 px-4 py-4">
+      {vault ? (
+        <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-raised">
+          <HexMark size={26} />
+        </span>
+      ) : (
+        <AssetIcon asset={VAULT_COIN} size={44} />
+      )}
       <div className="min-w-0 flex-1">
-        <span className="block text-[12.5px] font-medium text-subtle">{label}</span>
-        <span className="block truncate text-[15.5px] font-semibold">{name}</span>
+        <span className="block text-[13px] font-medium text-ink-3">{label}</span>
+        <span className="block truncate text-[16px] font-semibold">{name}</span>
       </div>
-      <span className="tnum shrink-0 text-right text-[15px] font-medium">{amount === null ? <Spinner size={16} className="text-subtle" /> : `${amount} USDT`}</span>
-    </div>
+      <span className="shrink-0 text-right text-[15.5px] font-semibold tnum">{amount === null ? <Spinner size={16} className="text-ink-3" /> : `${amount} USDT`}</span>
+    </motion.div>
+  );
+}
+
+function Shell({ children, onBack }: { children: ReactNode; onBack: () => void }) {
+  return (
+    <Page title="Vault and Wallet" onBack={onBack} large>
+      <div className="px-5">{children}</div>
+    </Page>
   );
 }
 
@@ -51,11 +68,12 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
   const [totp, setTotp] = useState('');
   const [codeSent, setCodeSent] = useState<string | null>(null);
   const [sendingCode, setSendingCode] = useState(false);
-  const [done, setDone] = useState<{ amount: bigint; hash: string | null; title: string; to: string } | null>(null);
+  const [spin, setSpin] = useState(0);
+  const [done, setDone] = useState<{ amount: bigint; hash: string | null; title: string; to: string; note: string } | null>(null);
   const key = useRef(newKey());
   const address = session?.address || '';
   const linked = isLinked(me?.links, address);
-  const walletBalance = balanceOf(USDT_BSC);
+  const walletBalance = balanceOf(VAULT_COIN);
 
   useEffect(() => {
     const onVisible = () => {
@@ -78,53 +96,56 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
     if (me?.signedIn && linked) loadVault();
   }, [me?.signedIn, linked]);
 
-  if (done) return <Sent amount={done.amount} token={USDT_BSC} to={done.to} hash={done.hash} title={done.title} onDone={() => reset({ name: 'tabs' })} />;
+  if (done) {
+    return (
+      <div className="page bg-sheet pt-safe">
+        <Sent asset={VAULT_COIN} amount={done.amount} to={done.to} hash={done.hash} title={done.title} note={done.note} onDone={() => reset({ name: 'tabs' })} />
+      </div>
+    );
+  }
 
   if (!me) {
     return (
-      <Screen>
-        <TopBar title="Vault and Wallet" onBack={back} />
-        <div className="flex justify-center pt-16 text-subtle">
+      <Shell onBack={back}>
+        <div className="flex justify-center pt-16 text-ink-3">
           <Spinner size={24} />
         </div>
-      </Screen>
+      </Shell>
     );
   }
 
   if (!me.signedIn) {
     return (
-      <Screen>
-        <TopBar title="Vault and Wallet" onBack={back} />
-        <div className="px-5 pt-6">
-          <HexMark size={40} tone="vault" />
-          <h2 className="mt-4 text-[20px] font-semibold">Sign in to your Vault</h2>
-          <p className="mt-1.5 text-[15px] leading-[1.55] text-muted">Move USDT between your Digamber Vault and this wallet on BNB Chain without fees. Sign in on this browser, then come back here.</p>
-          <a href={config?.signInUrl || config?.vaultUrl || 'https://www.digamber.in/'} className="accent-fill mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl text-[16px] font-semibold">
+      <Shell onBack={back}>
+        <div className="rounded-[24px] bg-sheet p-5">
+          <HexMark size={42} />
+          <h2 className="mt-4 text-[21px] font-semibold tracking-[-0.015em]">Sign in to your Vault</h2>
+          <p className="mt-1.5 text-[15px] leading-[1.55] text-ink-2">Move USDT between your Vault and this wallet on BNB Chain without fees. Sign in on this browser, then come back here.</p>
+          <a href={config?.signInUrl || config?.vaultUrl || VAULT_FALLBACK} className="mt-6 inline-flex h-[54px] w-full items-center justify-center rounded-full bg-cta text-[16.5px] font-semibold text-cta-ink">
             Sign in to Vault
           </a>
-          <Btn kind="ghost" className="mt-2" onClick={() => refreshMe()}>
+          <Button kind="ghost" className="mt-2" onClick={() => refreshMe()}>
             I have signed in
-          </Btn>
+          </Button>
         </div>
-      </Screen>
+      </Shell>
     );
   }
 
   if (!linked) {
     return (
-      <Screen>
-        <TopBar title="Vault and Wallet" onBack={back} />
-        <div className="px-5 pt-6">
-          <h2 className="text-[20px] font-semibold">Connect this wallet</h2>
-          <p className="mt-1.5 text-[15px] leading-[1.55] text-muted">
-            Your Vault account {me.uid ? <span className="tnum text-fg">{me.uid}</span> : null} needs to know this wallet before USDT can move between them. Connecting signs a message. It does not move any money.
+      <Shell onBack={back}>
+        <div className="rounded-[24px] bg-sheet p-5">
+          <h2 className="text-[21px] font-semibold tracking-[-0.015em]">Connect this wallet</h2>
+          <p className="mt-1.5 text-[15px] leading-[1.55] text-ink-2">
+            Your Vault account {me.uid ? <span className="font-semibold text-ink tnum">{me.uid}</span> : null} needs to know this wallet before USDT can move between them. Connecting signs a message. It does not move any money.
           </p>
           {error && (
             <Notice tone="bad" className="mt-4">
               {error}
             </Notice>
           )}
-          <Btn
+          <Button
             className="mt-6"
             loading={linking}
             onClick={async () => {
@@ -142,16 +163,16 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
             }}
           >
             Connect wallet
-          </Btn>
+          </Button>
         </div>
-      </Screen>
+      </Shell>
     );
   }
 
-  const vaultRaw = vault ? parseAmount(vault.balance, USDT_BSC.decimals) ?? 0n : null;
+  const vaultRaw = vault ? (parseAmount(vault.balance, VAULT_COIN.decimals) ?? 0n) : null;
   const source = dir === 'in' ? vaultRaw : walletBalance;
-  const raw = parseAmount(amount, USDT_BSC.decimals);
-  const min = vault ? parseAmount(dir === 'in' ? vault.minMove : vault.minDeposit, USDT_BSC.decimals) : null;
+  const raw = parseAmount(amount, VAULT_COIN.decimals);
+  const min = vault ? parseAmount(dir === 'in' ? vault.minMove : vault.minDeposit, VAULT_COIN.decimals) : null;
   const amountError =
     amount && raw === null
       ? 'Enter a number with up to 18 decimals.'
@@ -174,7 +195,7 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
     }
     setBusy(true);
     try {
-      const p = await planSend({ token: USDT_BSC, from: address, to: vault.depositAddress, amount: raw, allowGasless: Boolean(config?.gasless) });
+      const p = await planSend({ asset: VAULT_COIN, from: address, to: vault.depositAddress, amount: raw, allowGasless: Boolean(config?.gasless) });
       checkPlan(p, walletBalance);
       setPlan(p);
       setConfirmOpen(true);
@@ -198,10 +219,10 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
         key: key.current,
       });
       key.current = newKey();
-      await addActivity(itemFor('fromVault', USDT_BSC, raw, { id: `vault:${move.id}`, hash: move.hash, status: move.status, counterparty: null }));
+      await addActivity(itemFor('fromVault', VAULT_COIN, raw, { id: `vault:${move.id}`, hash: move.hash, status: move.status, counterparty: null }));
       settle();
       setConfirmOpen(false);
-      setDone({ amount: raw, hash: move.hash, title: 'Moving to your wallet', to: 'this wallet' });
+      setDone({ amount: raw, hash: move.hash, title: 'Moving to your wallet', to: 'this wallet', note: 'It reaches this wallet in about a minute.' });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'The move could not be started. Try again.');
     } finally {
@@ -214,12 +235,12 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
     setBusy(true);
     setError(null);
     try {
-      const hash = await sendPlan(session.wallet, plan);
-      await addActivity(itemFor('toVault', USDT_BSC, plan.amount, { id: hash, hash, counterparty: plan.to, gasless: plan.fee.gasless, status: 'pending' }));
+      const hash = await sendPlan(session, plan);
+      await addActivity(itemFor('toVault', VAULT_COIN, plan.amount, { id: `56:${hash}`, hash, counterparty: plan.to, gasless: plan.fee.gasless, status: 'pending' }));
       settle();
       setConfirmOpen(false);
       setPlan(null);
-      setDone({ amount: plan.amount, hash, title: 'Moving to your Vault', to: 'your Vault' });
+      setDone({ amount: plan.amount, hash, title: 'Moving to your Vault', to: 'your Vault', note: 'Your Vault adds it to your balance after the network confirms it.' });
     } catch (e) {
       setError(e instanceof SendError ? e.message : 'The move could not be sent. Nothing left your wallet. Try again.');
     } finally {
@@ -230,15 +251,17 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
   const codesReady = dir === 'out' || ((!vault?.needsEmailCode || /^\d{6}$/.test(emailCode.trim())) && (!vault?.needsTotp || /^\d{6}$/.test(totp.trim())));
 
   return (
-    <Screen
+    <Page
+      title="Vault and Wallet"
+      onBack={back}
+      large
       footer={
-        <Btn loading={busy && !confirmOpen} disabled={!ready || Boolean(vault?.needs2faSetup && dir === 'in')} onClick={review}>
+        <Button loading={busy && !confirmOpen} disabled={!ready || Boolean(vault?.needs2faSetup && dir === 'in')} onClick={review}>
           Review
-        </Btn>
+        </Button>
       }
     >
-      <TopBar title="Vault and Wallet" onBack={back} />
-      <div className="space-y-5 px-5 pt-2 pb-4">
+      <div className="space-y-5 px-5">
         {vaultError && (
           <Notice tone="bad">
             {vaultError}{' '}
@@ -247,23 +270,28 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
             </button>
           </Notice>
         )}
-        <div className="relative rounded-xl bg-surface">
-          <Side label="From" name={dir === 'in' ? 'Vault' : 'Main wallet'} amount={show(dir === 'in' ? vaultRaw : walletBalance)} vault={dir === 'in'} />
-          <div className="relative h-px bg-line">
-            <button
+        <div className="relative rounded-[24px] bg-sheet">
+          <Side label="From" name={dir === 'in' ? 'Vault' : 'This wallet'} amount={show(dir === 'in' ? vaultRaw : walletBalance)} vault={dir === 'in'} />
+          <div className="relative mx-4 h-px bg-line">
+            <motion.button
               type="button"
               aria-label="Switch direction"
+              whileTap={{ scale: 0.9 }}
+              animate={{ rotate: spin * 180 }}
+              transition={spring.bouncy}
               onClick={() => {
+                haptic('tick');
+                setSpin((s) => s + 1);
                 setDir((d) => (d === 'in' ? 'out' : 'in'));
                 setAmount('');
                 setError(null);
               }}
-              className="absolute top-1/2 left-1/2 inline-flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface-2 text-fg hover:bg-surface-3"
+              className="absolute left-1/2 top-1/2 -ml-5 -mt-5 inline-flex h-10 w-10 items-center justify-center rounded-full bg-cta text-cta-ink shadow-[0_6px_16px_-6px_rgb(0_0_0/0.4)]"
             >
               <IconFlip size={18} />
-            </button>
+            </motion.button>
           </div>
-          <Side label="To" name={dir === 'in' ? 'Main wallet' : 'Vault'} amount={show(dir === 'in' ? walletBalance : vaultRaw)} vault={dir === 'out'} />
+          <Side label="To" name={dir === 'in' ? 'This wallet' : 'Vault'} amount={show(dir === 'in' ? walletBalance : vaultRaw)} vault={dir === 'out'} />
         </div>
         <Field
           label="Amount"
@@ -277,28 +305,28 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
           error={amountError}
           trailing={
             <span className="flex shrink-0 items-center gap-2">
-              <span className="text-[15px] font-medium text-subtle">USDT</span>
+              <span className="text-[15px] font-medium text-ink-3">USDT</span>
               <button
                 type="button"
                 disabled={source === null}
                 onClick={() => source !== null && setAmount(trimDecimal(toDecimal(source, 18), 18))}
-                className="inline-flex h-8 items-center rounded-lg bg-surface-3 px-2.5 text-[13px] font-semibold text-brass hover:text-brass-hi disabled:opacity-40"
+                className="inline-flex h-8 items-center rounded-full bg-raised px-3 text-[13.5px] font-semibold text-ink hover:bg-sunken disabled:opacity-40"
               >
                 Max
               </button>
             </span>
           }
         />
-        <div className="divide-y divide-line border-y border-line">
-          <Row label="Fee">
-            <span className="text-ok">Free</span>
-          </Row>
-          <Row label="Network">BNB Chain</Row>
+        <div className="divide-y divide-line rounded-[22px] bg-sheet px-4">
+          <Detail label="Fee">
+            <span className="text-up">Free</span>
+          </Detail>
+          <Detail label="Network">BNB Chain</Detail>
         </div>
         {dir === 'in' && vault?.needs2faSetup && (
           <Notice tone="warn">
             Turn on two-factor sign-in in your Vault security settings to move money out of your Vault.{' '}
-            <a className="font-semibold underline" href={config?.vaultUrl || 'https://www.digamber.in/'}>
+            <a className="font-semibold underline" href={config?.vaultUrl || VAULT_FALLBACK}>
               Open Vault
             </a>
           </Notice>
@@ -316,27 +344,27 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
         title={dir === 'in' ? 'Move to your wallet' : 'Move to your Vault'}
         busy={busy}
       >
-        <p className="tnum text-center text-[28px] font-semibold tracking-[-0.01em]">
-          {raw ? formatAmount(raw, 18, { stable: true }) : '0.00'} <span className="text-[18px] font-medium text-muted">USDT</span>
+        <p className="pt-1 text-center text-[32px] font-semibold tracking-[-0.03em] tnum">
+          {raw ? formatAmount(raw, 18, { stable: true }) : '0.00'} <span className="text-[20px] font-medium text-ink-3">USDT</span>
         </p>
-        <div className="mt-4 divide-y divide-line border-y border-line">
-          <Row label="From">{dir === 'in' ? 'Vault' : 'Main wallet'}</Row>
-          <Row label="To">{dir === 'in' ? 'Main wallet' : 'Vault'}</Row>
-          <Row label="Fee">
-            <span className="text-ok">Free</span>
-          </Row>
+        <div className="mt-4 divide-y divide-line rounded-2xl bg-raised px-4">
+          <Detail label="From">{dir === 'in' ? 'Vault' : 'This wallet'}</Detail>
+          <Detail label="To">{dir === 'in' ? 'This wallet' : 'Vault'}</Detail>
+          <Detail label="Fee">
+            <span className="text-up">Free</span>
+          </Detail>
           {plan && (
-            <Row label="Network fee">
+            <Detail label="Network fee">
               <FeeText plan={plan} />
-            </Row>
+            </Detail>
           )}
         </div>
         {dir === 'in' && vault?.needsEmailCode && (
           <div className="mt-5 space-y-2">
             <Field label="Email code" value={emailCode} onChange={(v) => setEmailCode(v.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6 digits" />
-            <Btn
-              kind="line"
-              small
+            <Button
+              kind="secondary"
+              size="sm"
               loading={sendingCode}
               onClick={async () => {
                 setSendingCode(true);
@@ -352,8 +380,8 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
               }}
             >
               {codeSent ? 'Send a new code' : 'Send code to my email'}
-            </Btn>
-            {codeSent && <p className="px-1 text-[13.5px] text-subtle">We sent a code to {codeSent}.</p>}
+            </Button>
+            {codeSent && <p className="px-1 text-[13.5px] text-ink-3">We sent a code to {codeSent}.</p>}
           </div>
         )}
         {dir === 'in' && vault?.needsTotp && (
@@ -366,11 +394,10 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
             {error}
           </Notice>
         )}
-        <HoldBtn className="mt-5" loading={busy} disabled={!codesReady} busyText="Moving" onDone={dir === 'in' ? moveIn : moveOut}>
+        <HoldButton className="mt-5" loading={busy} disabled={!codesReady} busyText="Moving" onDone={dir === 'in' ? moveIn : moveOut}>
           Hold to move
-        </HoldBtn>
+        </HoldButton>
       </Sheet>
-    </Screen>
+    </Page>
   );
 }
-

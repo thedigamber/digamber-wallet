@@ -1,111 +1,105 @@
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { HexMark } from '../ui/brand';
-import { Spinner, ToastProvider } from '../ui/kit';
-import { AddToken, Coin } from '../screens/coin';
-import { ItemScreen, Tabs } from '../screens/home';
-import { CheckPhrase, DraftProvider, ImportPhrase, Intro, NewPhrase, SetPassword } from '../screens/onboarding';
-import { Receive } from '../screens/receive';
-import { Send } from '../screens/send';
-import { ChangePassword, SettingsTab, ShowPhrase } from '../screens/settings';
-import { Transfer } from '../screens/transfer';
+import { SheetDepthProvider, ToastProvider, useSheetDepth } from '../ui/kit';
+import { spring } from '../ui/motion';
+import { SkyLayers, useLiveHour } from '../ui/sky';
+import { skyAt } from '../ui/skymodel';
+import { DraftProvider } from '../screens/onboarding';
 import { Unlock } from '../screens/unlock';
-import { HoldingsProvider } from './holdings';
-import { NavProvider, useNav } from './nav';
+import { HoldingsProvider } from './holdings-provider';
+import { NavProvider } from './nav';
+import { Stack, mainScreen, onboardingScreen } from './routes';
 import { WalletProvider, useWallet } from './store';
 
 function Boot() {
+  const hour = useLiveHour();
+  const sky = useMemo(() => skyAt(hour), [hour]);
   return (
-    <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-5" aria-busy="true">
-      <HexMark size={44} />
-      <Spinner size={20} className="text-subtle" />
+    <div className="page items-center justify-center" aria-busy="true">
+      <SkyLayers state={sky} />
+      <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring.soft, delay: 0.15 }} className="relative">
+        <HexMark size={56} />
+      </motion.div>
     </div>
   );
 }
 
 function NoSecureContext() {
   return (
-    <div className="flex min-h-[100dvh] flex-col justify-center px-6">
-      <HexMark size={40} />
-      <h1 className="mt-5 text-[22px] font-semibold">This browser cannot open the wallet</h1>
-      <p className="mt-2 text-[15px] leading-[1.55] text-muted">The wallet needs a secure connection and local storage. Open wallet.digamber.in in Chrome, Safari or Firefox, and do not use a private window.</p>
+    <div className="page justify-center px-6">
+      <HexMark size={44} />
+      <h1 className="mt-5 text-[24px] font-semibold tracking-[-0.02em]">This browser cannot open the wallet</h1>
+      <p className="mt-2 text-[15.5px] leading-[1.55] text-ink-2">The wallet needs a secure connection and local storage. Open wallet.digamber.in in Chrome, Safari or Firefox, and do not use a private window.</p>
     </div>
   );
 }
 
-function OnboardingRouter() {
-  const { top, depth } = useNav();
-  const screen = (() => {
-    switch (top.name) {
-      case 'newPhrase':
-        return <NewPhrase />;
-      case 'checkPhrase':
-        return <CheckPhrase />;
-      case 'setPassword':
-        return <SetPassword imported={top.imported} />;
-      case 'import':
-        return <ImportPhrase />;
-      default:
-        return <Intro />;
-    }
-  })();
-  return <div key={depth}>{screen}</div>;
-}
-
-function MainRouter() {
-  const { top, depth } = useNav();
-  const screen = (() => {
-    switch (top.name) {
-      case 'coin':
-        return <Coin k={top.key} />;
-      case 'receive':
-        return <Receive initial={top.key} />;
-      case 'send':
-        return <Send initialKey={top.key} initialTo={top.to} />;
-      case 'transfer':
-        return <Transfer initial={top.dir} />;
-      case 'addToken':
-        return <AddToken />;
-      case 'showPhrase':
-        return <ShowPhrase />;
-      case 'password':
-        return <ChangePassword />;
-      case 'item':
-        return <ItemScreen id={top.id} />;
-      default:
-        return <Tabs settings={<SettingsTab />} />;
-    }
-  })();
-  return <div key={depth}>{screen}</div>;
+function Depth({ children }: { children: ReactNode }) {
+  const depth = useSheetDepth();
+  return (
+    <div className="absolute inset-0 bg-black">
+      <motion.div className="absolute inset-0 overflow-hidden bg-canvas" animate={depth > 0 ? { scale: 0.94, borderRadius: 26, y: 6 } : { scale: 1, borderRadius: 0, y: 0 }} transition={spring.sheet}>
+        {children}
+      </motion.div>
+    </div>
+  );
 }
 
 function Phases() {
   const { phase } = useWallet();
-  if (phase === 'boot') return <Boot />;
-  if (phase === 'new')
-    return (
-      <NavProvider key="new" root={{ name: 'intro' }}>
-        <DraftProvider>
-          <OnboardingRouter />
-        </DraftProvider>
-      </NavProvider>
-    );
-  if (phase === 'locked') return <Unlock />;
+  const [entry, setEntry] = useState({ phase, n: 0 });
+  if (entry.phase !== phase) setEntry({ phase, n: entry.n + 1 });
   return (
-    <HoldingsProvider>
-      <NavProvider key="open" root={{ name: 'tabs' }}>
-        <MainRouter />
-      </NavProvider>
-    </HoldingsProvider>
+    <AnimatePresence>
+      <motion.div key={`${phase}:${entry.n}`} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none' }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
+        {phase === 'boot' ? (
+          <Boot />
+        ) : phase === 'new' ? (
+          <NavProvider root={{ name: 'intro' }}>
+            <DraftProvider>
+              <Stack render={onboardingScreen} />
+            </DraftProvider>
+          </NavProvider>
+        ) : phase === 'locked' ? (
+          <Unlock />
+        ) : (
+          <HoldingsProvider>
+            <NavProvider root={{ name: 'tabs' }}>
+              <Stack render={mainScreen} />
+            </NavProvider>
+          </HoldingsProvider>
+        )}
+      </motion.div>
+    </AnimatePresence>
   );
+}
+
+function Appearance() {
+  const { prefs } = useWallet();
+  useEffect(() => {
+    const el = document.documentElement;
+    if (prefs.appearance === 'system') delete el.dataset.theme;
+    else el.dataset.theme = prefs.appearance;
+  }, [prefs.appearance]);
+  return null;
 }
 
 export function App() {
   const secure = typeof window !== 'undefined' && window.isSecureContext && Boolean(window.crypto?.subtle) && typeof indexedDB !== 'undefined';
   if (!secure) return <NoSecureContext />;
   return (
-    <ToastProvider>
-      <WalletProvider>
-        <Phases />
-      </WalletProvider>
-    </ToastProvider>
+    <MotionConfig reducedMotion="user">
+      <SheetDepthProvider>
+        <ToastProvider>
+          <WalletProvider>
+            <Appearance />
+            <Depth>
+              <Phases />
+            </Depth>
+          </WalletProvider>
+        </ToastProvider>
+      </SheetDepthProvider>
+    </MotionConfig>
   );
 }

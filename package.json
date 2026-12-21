@@ -1,8 +1,8 @@
 {
   "name": "digamber-wallet",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Digamber Wallet: a crypto wallet where the recovery phrase and private keys are created, encrypted and kept on your own device.",
+  "description": "Digamber Wallet: a multi-chain crypto wallet where the recovery phrase and private keys are created, encrypted and kept on your own device.",
   "license": "GPL-3.0-only",
   "homepage": "https://wallet.digamber.in",
   "engines": {
@@ -15,7 +15,12 @@
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@scure/base": "^2.5.1",
+    "@scure/btc-signer": "^2.5.0",
     "ethers": "^6.13.2",
+    "motion": "^15.0.3",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

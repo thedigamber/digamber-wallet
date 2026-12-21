@@ -47,6 +47,13 @@ export interface Prices {
   fiat: Record<string, number>;
 }
 
+export interface TokenPrice {
+  usd: number;
+  chg24: number | null;
+}
+
+export type ChartRange = '1D' | '1W' | '1M' | '1Y';
+
 export interface Me {
   signedIn: boolean;
   uid: string | null;
@@ -78,6 +85,8 @@ export interface VaultMove {
 export const api = {
   config: () => call<WalletConfig>('GET', '/api/config'),
   prices: () => call<Prices>('GET', '/api/prices'),
+  tokenPrices: (ids: string[]) => call<{ prices: Record<string, TokenPrice> }>('POST', '/api/prices/tokens', { ids }),
+  chart: (id: string, range: ChartRange) => call<{ points: Array<[number, number]> }>('GET', `/api/prices/chart?id=${encodeURIComponent(id)}&range=${range}`),
   me: () => call<Me>('GET', '/api/me'),
   linkChallenge: (address: string) => call<{ message: string }>('POST', '/api/link/challenge', { address }),
   link: (address: string, message: string, signature: string) => call<{ linked: boolean }>('POST', '/api/link', { address, message, signature }),
