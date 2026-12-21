@@ -10,7 +10,7 @@ import { useNav } from '../app/nav';
 import { AUTO_LOCK_CHOICES, addressFor, useWallet, type Appearance } from '../app/store';
 import { NetBadge } from '../ui/asset-icon';
 import { HexMark, VAULT_FALLBACK } from '../ui/brand';
-import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconOrbit, IconPlus, IconTrash, IconVolume, IconWords, type Icon } from '../ui/icons';
+import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconPlus, IconTrash, IconWords, type Icon } from '../ui/icons';
 import { Button, CopyButton, Field, Group, Notice, Page, Row, Segmented, Sheet, Spinner, Toggle, useToast } from '../ui/kit';
 import { PhraseGrid, StrengthBar } from '../ui/phrase';
 
@@ -115,7 +115,6 @@ export function SettingsTab() {
           <Row leading={<Glyph icon={IconGlobe} />} title="Show values in" trailing={<Value>{prefs.currency}</Value>} chevron onClick={() => setSheet('currency')} />
           <Row leading={<Glyph icon={IconMoon} />} title="Appearance" trailing={<Value>{appearanceLabel[prefs.appearance]}</Value>} chevron onClick={() => setSheet('appearance')} />
           <Row title="Hide balances" leading={<Glyph icon={IconEyeOff} />} trailing={<Toggle label="Hide balances" on={prefs.hideBalance} onChange={(on) => setPrefs({ hideBalance: on })} />} />
-          <Row title="Sounds" leading={<Glyph icon={IconVolume} />} trailing={<Toggle label="Sounds" on={prefs.sounds !== false} onChange={(on) => setPrefs({ sounds: on })} />} />
         </Group>
 
         <Group title="Vault">
@@ -160,7 +159,6 @@ export function SettingsTab() {
         </Group>
 
         <Group title="About">
-          <Row leading={<Glyph icon={IconOrbit} />} title="The math behind your keys" sub="A short film about prime numbers" chevron onClick={() => push({ name: 'primes' })} />
           <a href="https://github.com/thedigamber/digamber-wallet" target="_blank" rel="noopener noreferrer" className="block">
             <Row leading={<Glyph icon={IconCode} />} title="Source code" sub="Check that this wallet does what it says" trailing={<IconExternal size={17} className="text-ink-3" />} />
           </a>

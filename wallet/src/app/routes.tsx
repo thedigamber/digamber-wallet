@@ -9,7 +9,6 @@ import { Receive } from '../screens/receive';
 import { Send } from '../screens/send';
 import { Addresses, ChangePassword, ShowPhrase } from '../screens/settings';
 import { Transfer } from '../screens/transfer';
-import { Primes } from '../screens/primes';
 import { useNav, type Route } from './nav';
 
 const pageMotion = {
@@ -63,8 +62,6 @@ export function mainScreen(r: Route) {
       return <AddToken net={r.net} />;
     case 'addresses':
       return <Addresses />;
-    case 'primes':
-      return <Primes />;
     case 'showPhrase':
       return <ShowPhrase />;
     case 'password':

@@ -62,8 +62,3 @@ export const IconQr = make(<><rect x="4" y="4" width="6" height="6" rx="1.2" /><
 export const IconLayers = make(<><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z" /><path d="m3.5 12 8.5 4.5 8.5-4.5" /><path d="m3.5 16 8.5 4.5 8.5-4.5" /></>);
 export const IconCode = make(<><path d="m8.5 7.5-4.5 4.5 4.5 4.5" /><path d="m15.5 7.5 4.5 4.5-4.5 4.5" /><path d="m13.5 5-3 14" /></>);
 export const IconCoins = make(<><ellipse cx="9" cy="7" rx="5.5" ry="2.5" /><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5" /><path d="M3.5 11v4c0 1.4 2.5 2.5 5.5 2.5" /><ellipse cx="15" cy="13" rx="5.5" ry="2.5" /><path d="M9.5 13v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-4" /></>);
-export const IconPlay = make(<path d="M8 5.6v12.8c0 .8.9 1.3 1.6.9l10-6.4a1 1 0 0 0 0-1.8l-10-6.4c-.7-.4-1.6.1-1.6.9Z" fill="currentColor" stroke="none" />);
-export const IconPause = make(<><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none" /><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" stroke="none" /></>);
-export const IconVolume = make(<><path d="M4 9.5v5h3.5l4.5 4V5.5L7.5 9.5H4Z" /><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18 6.5a7.5 7.5 0 0 1 0 11" /></>);
-export const IconVolumeOff = make(<><path d="M4 9.5v5h3.5l4.5 4V5.5L7.5 9.5H4Z" /><path d="m16 9.5 5 5" /><path d="m21 9.5-5 5" /></>);
-export const IconOrbit = make(<><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><path d="M12 12c0-2.2 1.8-4 4-4s4 1.8 4 4-1.8 6-8 6-9-3.6-9-7 3.1-8 8.5-8" /><circle cx="18.6" cy="4.6" r="1" fill="currentColor" stroke="none" /></>);

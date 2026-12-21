@@ -376,7 +376,3 @@
   }
 }
 
-.galaxy-core {
-  background: radial-gradient(circle at 50% 50%, rgb(255 238 205 / 0.62) 0%, rgb(242 196 109 / 0.26) 16%, rgb(143 180 255 / 0.09) 36%, transparent 60%);
-  transition: opacity 120ms linear;
-}

@@ -38,7 +38,7 @@ If a file is different, missing, or the live page loads something this build doe
 
 The build is reproducible. `package-lock.json` fixes every package version, and Vite names each output file after a hash of its content. The same code always gives the same files. `.gitattributes` keeps line endings the same on Windows, macOS and Linux.
 
-The short film on the "The math behind your keys" page (`/media/` on the live site) is not part of this repository, so the check does not cover it. It is a video file and runs no code.
+The short film that plays while a wallet is made or restored (`/media/` on the live site) is not part of this repository, so the check does not cover it. It is a media file and runs no code.
 
 ## Where to look
 
@@ -73,7 +73,7 @@ This opens the wallet at http://127.0.0.1:3100. Its `/api` calls go to wallet.di
 
 The code is licensed under the GNU General Public License v3.0 only. See `LICENSE`.
 
-The Digamber name and logo are not covered by this license. They may not be used for other products. The short film on the "The math behind your keys" page is not part of this repository and is not covered by this license.
+The Digamber name and logo are not covered by this license. They may not be used for other products. The short film shown while a wallet is made or restored is not part of this repository and is not covered by this license.
 
 Third-party files:
 

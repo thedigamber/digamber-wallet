@@ -12,8 +12,7 @@ import { PhraseGrid, StrengthBar } from '../ui/phrase';
 import { SkyLayers } from '../ui/sky';
 import { skyAt } from '../ui/skymodel';
 import { readClipboard } from '../app/clipboard';
-import { GalaxyBirth } from '../ui/galaxy';
-import { createScore, type Score } from '../ui/score';
+import { Genesis, type GenesisHandle } from '../ui/genesis';
 
 interface Draft {
   phrase: string;
@@ -252,11 +251,12 @@ export function CheckPhrase() {
 export function SetPassword({ imported }: { imported: boolean }) {
   const { back } = useNav();
   const { phrase, setPhrase } = useContext(DraftCtx);
-  const { createWallet, prefs } = useWallet();
+  const { createWallet } = useWallet();
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
-  const [score, setScore] = useState<Score | null>(null);
+  const [saved, setSaved] = useState(false);
+  const film = useRef<GenesisHandle>(null);
   const release = useRef<() => void>(() => undefined);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -266,8 +266,7 @@ export function SetPassword({ imported }: { imported: boolean }) {
   const submit = async () => {
     setTouched(true);
     if (!ready || busy) return;
-    const s = prefs.sounds !== false ? createScore('short') : null;
-    setScore(s);
+    film.current?.play();
     setBusy(true);
     setError(null);
     const hold = new Promise<void>((resolve) => {
@@ -275,11 +274,10 @@ export function SetPassword({ imported }: { imported: boolean }) {
     });
     try {
       await new Promise((r) => window.setTimeout(r, 60));
-      await createWallet(phrase, pw, imported, hold);
+      await createWallet(phrase, pw, imported, hold, () => setSaved(true));
       setPhrase('');
     } catch {
-      s?.stop(0.4);
-      setScore(null);
+      film.current?.cancel();
       setError('Your wallet could not be saved on this device. Make sure the browser is not in private mode and try again.');
       setBusy(false);
     }
@@ -314,7 +312,7 @@ export function SetPassword({ imported }: { imported: boolean }) {
           <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
         </form>
       </Page>
-      <AnimatePresence>{busy && <GalaxyBirth imported={imported} score={score} onDone={() => release.current()} />}</AnimatePresence>
+      <Genesis ref={film} ready={saved} onDone={() => release.current()} />
     </>
   );
 }

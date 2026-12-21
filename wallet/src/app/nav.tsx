@@ -12,7 +12,6 @@ export type Route =
   | { name: 'manage' }
   | { name: 'addToken'; net?: string }
   | { name: 'addresses' }
-  | { name: 'primes' }
   | { name: 'showPhrase' }
   | { name: 'password' }
   | { name: 'item'; id: string }

@@ -37,7 +37,6 @@ export interface Prefs {
   hideBalance: boolean;
   solPath: SolPath;
   solChecked?: boolean;
-  sounds?: boolean;
 }
 
 export interface Session {
@@ -63,7 +62,7 @@ export interface WalletApi {
   me: Me | null;
   fingerprint: { available: boolean; saved: boolean };
   addressOf: (net: string) => string | null;
-  createWallet: (phrase: string, password: string, imported: boolean, hold?: Promise<unknown>) => Promise<void>;
+  createWallet: (phrase: string, password: string, imported: boolean, hold?: Promise<unknown>, onSaved?: () => void) => Promise<void>;
   unlock: (password: string) => Promise<void>;
   unlockWithFingerprint: () => Promise<boolean>;
   checkPassword: (password: string) => Promise<boolean>;
@@ -166,15 +165,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const createWallet = useCallback(
-    async (phrase: string, password: string, imported: boolean, hold?: Promise<unknown>) => {
+    async (phrase: string, password: string, imported: boolean, hold?: Promise<unknown>, onSaved?: () => void) => {
       const clean = normalizePhrase(phrase);
       const { box, dek } = await createKeyBox(clean, password);
-      const fresh: Prefs = { ...DEFAULT_PREFS, currency: prefsRef.current.currency, appearance: prefsRef.current.appearance, sounds: prefsRef.current.sounds, solChecked: !imported };
+      const fresh: Prefs = { ...DEFAULT_PREFS, currency: prefsRef.current.currency, appearance: prefsRef.current.appearance, solChecked: !imported };
       const s = openSession(clean, dek, fresh.solPath);
       const record: StoredWallet = { box, address: s.address, createdAt: Date.now(), imported };
       await idbSet('wallet', record);
       await savePrefs(fresh);
       askToKeepStorage().catch(() => false);
+      onSaved?.();
       if (hold) await hold;
       setStored(record);
       setSession(s);

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useIsPresent } from 'motion/react';
 import { HexMark } from '../ui/brand';
 import { SheetDepthProvider, ToastProvider, useSheetDepth } from '../ui/kit';
 import { spring } from '../ui/motion';
@@ -46,30 +46,41 @@ function Depth({ children }: { children: ReactNode }) {
   );
 }
 
+function Leaving({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <div className={present ? 'absolute inset-0' : 'pointer-events-none absolute inset-0'} aria-hidden={present ? undefined : true} inert={!present}>
+      {children}
+    </div>
+  );
+}
+
 function Phases() {
   const { phase } = useWallet();
   const [entry, setEntry] = useState({ phase, n: 0 });
   if (entry.phase !== phase) setEntry({ phase, n: entry.n + 1 });
   return (
     <AnimatePresence>
-      <motion.div key={`${phase}:${entry.n}`} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none' }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
-        {phase === 'boot' ? (
-          <Boot />
-        ) : phase === 'new' ? (
-          <NavProvider root={{ name: 'intro' }}>
-            <DraftProvider>
-              <Stack render={onboardingScreen} />
-            </DraftProvider>
-          </NavProvider>
-        ) : phase === 'locked' ? (
-          <Unlock />
-        ) : (
-          <HoldingsProvider>
-            <NavProvider root={{ name: 'tabs' }}>
-              <Stack render={mainScreen} />
+      <motion.div key={`${phase}:${entry.n}`} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
+        <Leaving>
+          {phase === 'boot' ? (
+            <Boot />
+          ) : phase === 'new' ? (
+            <NavProvider root={{ name: 'intro' }}>
+              <DraftProvider>
+                <Stack render={onboardingScreen} />
+              </DraftProvider>
             </NavProvider>
-          </HoldingsProvider>
-        )}
+          ) : phase === 'locked' ? (
+            <Unlock />
+          ) : (
+            <HoldingsProvider>
+              <NavProvider root={{ name: 'tabs' }}>
+                <Stack render={mainScreen} />
+              </NavProvider>
+            </HoldingsProvider>
+          )}
+        </Leaving>
       </motion.div>
     </AnimatePresence>
   );

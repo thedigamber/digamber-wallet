@@ -40,6 +40,7 @@ export interface WalletConfig {
   vaultUrl: string;
   signInUrl: string;
   version: string;
+  filmSong?: boolean;
 }
 
 export interface Prices {
