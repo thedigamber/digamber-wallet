@@ -312,7 +312,7 @@ export function SetPassword({ imported }: { imported: boolean }) {
           <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
         </form>
       </Page>
-      <Genesis ref={film} ready={saved} onDone={() => release.current()} />
+      <Genesis ref={film} imported={imported} ready={saved} onDone={() => release.current()} />
     </>
   );
 }

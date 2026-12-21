@@ -1,11 +1,14 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWallet } from '../app/store';
+import { IconCheck } from './icons';
 import { cx } from './kit';
+import { haptic } from './motion';
 
 const CAPTION = { from: 0.4, to: 4.4, text: 'Primes are random… right?' };
 const STALL_MS = 15000;
 const DRIFT = 0.35;
+const RING = 2 * Math.PI * 9.25;
 
 export interface GenesisHandle {
   play(): void;
@@ -14,6 +17,7 @@ export interface GenesisHandle {
 
 interface Props {
   ref?: Ref<GenesisHandle>;
+  imported: boolean;
   ready: boolean;
   onDone: () => void;
 }
@@ -32,10 +36,11 @@ function ambientAudio(): void {
   }
 }
 
-export function Genesis({ ref, ready, onDone }: Props) {
+export function Genesis({ ref, imported, ready, onDone }: Props) {
   const { config } = useWallet();
   const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
+  const ring = useRef<SVGCircleElement>(null);
   const sounding = useRef(false);
   const leavingRef = useRef(false);
   const doneRef = useRef(onDone);
@@ -43,6 +48,7 @@ export function Genesis({ ref, ready, onDone }: Props) {
   const [still, setStill] = useState(false);
   const [rolling, setRolling] = useState(false);
   const [want, setWant] = useState(false);
+  const [finished, setFinished] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [caption, setCaption] = useState(false);
 
@@ -146,6 +152,8 @@ export function Genesis({ ref, ready, onDone }: Props) {
     let movedAt = performance.now();
     const tick = () => {
       const t = v.currentTime;
+      const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 51.5;
+      if (ring.current && !leavingRef.current) ring.current.style.strokeDashoffset = String(RING * (1 - Math.min(1, t / d)));
       setCaption(!leavingRef.current && t >= CAPTION.from && t < CAPTION.to);
       const a = audio.current;
       if (a && sounding.current && !leavingRef.current && !a.paused && !a.ended && Math.abs(a.currentTime - t) > DRIFT) {
@@ -184,26 +192,34 @@ export function Genesis({ ref, ready, onDone }: Props) {
   useEffect(() => {
     if (!on || !want || !ready || leavingRef.current) return;
     leavingRef.current = true;
-    setLeaving(true);
+    setFinished(true);
     setCaption(false);
+    if (ring.current) ring.current.style.strokeDashoffset = '0';
+    haptic('success');
     const a = audio.current;
     const from = a ? a.volume : 1;
-    const began = performance.now();
     let fade = 0;
-    const step = () => {
-      if (!a) return;
-      const k = Math.min(1, (performance.now() - began) / 900);
-      a.volume = Math.max(0, from * (1 - k));
-      if (k < 1) fade = requestAnimationFrame(step);
-    };
-    if (a && !a.paused) fade = requestAnimationFrame(step);
+    const out = window.setTimeout(() => {
+      setLeaving(true);
+      const began = performance.now();
+      const step = () => {
+        if (!a) return;
+        const k = Math.min(1, (performance.now() - began) / 900);
+        a.volume = Math.max(0, from * (1 - k));
+        if (k < 1) fade = requestAnimationFrame(step);
+      };
+      if (a && !a.paused) fade = requestAnimationFrame(step);
+    }, still ? 1100 : 1400);
     window.setTimeout(() => {
+      window.clearTimeout(out);
       cancelAnimationFrame(fade);
       audio.current?.pause();
       video.current?.pause();
       doneRef.current();
-    }, still ? 500 : 1000);
+    }, still ? 1600 : 2400);
   }, [on, want, ready, still]);
+
+  const label = finished ? (imported ? 'Your wallet is restored' : 'Your wallet is ready') : imported ? 'Restoring your wallet' : 'Creating your wallet';
 
   return (
     <motion.div
@@ -237,6 +253,59 @@ export function Genesis({ ref, ready, onDone }: Props) {
         animate={leaving ? { opacity: 0, scale: 1.16 } : rolling ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 1.06 }}
         transition={leaving ? { duration: 1, ease: [0.64, 0, 0.78, 0] } : { duration: 1.8, ease: [0.16, 1, 0.3, 1] }}
       />
+      <motion.div
+        className="pointer-events-none absolute inset-x-0 top-0 flex justify-center px-4 pt-[calc(env(safe-area-inset-top)+16px)]"
+        initial={false}
+        animate={on && !leaving ? { opacity: 1, y: 0 } : { opacity: 0, y: -8 }}
+        transition={{ duration: 0.6, delay: on && !leaving ? 0.3 : 0, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <div role="status" aria-live="polite" className="flex h-10 items-center gap-2.5 rounded-full bg-black/55 pl-2.5 pr-4 ring-1 ring-white/15 backdrop-blur-xl">
+          <span className="relative grid size-[22px] place-items-center">
+            <svg viewBox="0 0 24 24" className={cx('size-[22px]', !rolling && !finished && !still && 'spin')} aria-hidden="true">
+              <circle cx="12" cy="12" r="9.25" fill="none" stroke="rgb(255 255 255 / 0.2)" strokeWidth="2.2" />
+              <circle
+                ref={ring}
+                cx="12"
+                cy="12"
+                r="9.25"
+                fill="none"
+                stroke="white"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeDasharray={RING}
+                strokeDashoffset={rolling || finished || still ? RING : RING * 0.72}
+                transform="rotate(-90 12 12)"
+                className="transition-[stroke-dashoffset] duration-200 ease-linear"
+              />
+            </svg>
+            <AnimatePresence>
+              {finished && (
+                <motion.span
+                  key="done"
+                  className="absolute inset-0 grid place-items-center rounded-full bg-white text-black"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                >
+                  <IconCheck size={13} />
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </span>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={label}
+              className="whitespace-nowrap text-[14px] font-medium tracking-[-0.01em] text-white/95"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16 }}
+            >
+              {label}
+            </motion.span>
+          </AnimatePresence>
+        </div>
+      </motion.div>
       <AnimatePresence>
         {caption && (
           <motion.div
