@@ -9,7 +9,7 @@ import { useWallet } from '../app/store';
 import type { ActivityItem } from '../app/activity';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { AppSwitch, VAULT_FALLBACK } from '../ui/brand';
-import { IconBuy, IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSell, IconSend, IconSliders, IconUpRight, IconVault, type Icon } from '../ui/icons';
+import { IconBuy, IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSell, IconSend, IconSliders, IconUpRight, type Icon } from '../ui/icons';
 import { Button, Detail, Empty, IconButton, Segmented, Sheet, Skeleton, Spinner, Tag, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { Rolling } from '../ui/number';
@@ -206,12 +206,11 @@ export function HomeTab() {
               </button>
               <div className="mt-4 h-7">{h.ready && <ChangeLine usd={h.change24Usd} pct={pct} hide={hide} money={h.money} />}</div>
             </motion.div>
-            <motion.div style={{ opacity: heroOpacity }} className="flex justify-center gap-1 px-3 pb-9 min-[400px]:gap-2.5">
+            <motion.div style={{ opacity: heroOpacity }} className="mx-auto flex w-full max-w-[372px] justify-between px-6 pb-9">
               <SkyAction label="Send" icon={IconSend} onClick={() => nav.push({ name: 'send' })} />
               <SkyAction label="Receive" icon={IconReceive} onClick={() => nav.push({ name: 'receive' })} />
               <SkyAction label="Buy" icon={IconBuy} onClick={() => nav.push({ name: 'ramp', side: 'buy' })} />
               <SkyAction label="Sell" icon={IconSell} onClick={() => nav.push({ name: 'ramp', side: 'sell' })} />
-              <SkyAction label="Vault" icon={IconVault} onClick={() => nav.push({ name: 'transfer' })} />
             </motion.div>
           </header>
           <section className="relative min-h-[calc(100dvh-120px)] rounded-t-[30px] bg-sheet pb-36 sheet-shadow">

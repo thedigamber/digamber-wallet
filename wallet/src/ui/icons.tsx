@@ -53,7 +53,6 @@ export const IconFingerprint = make(
 );
 export const IconSearch = make(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>);
 export const IconSliders = make(<><path d="M4 7h9" /><path d="M17 7h3" /><circle cx="15" cy="7" r="2" /><path d="M4 17h3" /><path d="M11 17h9" /><circle cx="9" cy="17" r="2" /></>);
-export const IconVault = make(<><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="12" cy="12" r="3.2" /><path d="M12 8.8V7.2M12 16.8v-1.6M8.8 12H7.2M16.8 12h-1.6" /><path d="M7 19.5v1.2M17 19.5v1.2" /></>);
 export const IconUpRight = make(<><path d="M7 17 17 7" /><path d="M8.5 7H17v8.5" /></>);
 export const IconDownLeft = make(<><path d="M17 7 7 17" /><path d="M15.5 17H7V8.5" /></>);
 export const IconSun = make(<><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M21.5 12h-2M4.5 12h-2M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4M18.7 18.7l-1.4-1.4M6.7 6.7 5.3 5.3" /></>);

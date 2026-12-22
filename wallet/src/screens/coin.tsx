@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { assetKey, priceId, type Asset } from '../chain/assets';
+import { VAULT_COIN, assetKey, priceId, sameAsset, type Asset } from '../chain/assets';
 import { formatAmount, formatPct, shortAddress } from '../chain/format';
 import { addressUrl, mustNetwork, standardOf, tokenUrl } from '../chain/networks';
 import { api, type ChartRange } from '../app/api';
@@ -10,7 +10,7 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { PriceChart, type Point } from '../ui/chart';
-import { IconExternal, IconReceive, IconSend } from '../ui/icons';
+import { IconExternal, IconMove, IconReceive, IconSend } from '../ui/icons';
 import { Button, CopyButton, Detail, Page, Segmented, Skeleton, Tag, cx } from '../ui/kit';
 import { spring } from '../ui/motion';
 import { Rolling } from '../ui/number';
@@ -148,6 +148,11 @@ export function Coin({ asset }: { asset: Asset }) {
               Receive
             </Button>
           </div>
+          {sameAsset(asset, VAULT_COIN) && (
+            <Button size="md" kind="secondary" icon={IconMove} className="mt-2.5 bg-sheet" onClick={() => nav.push({ name: 'transfer' })}>
+              Move to or from Vault
+            </Button>
+          )}
         </section>
 
         <section className="mt-6">

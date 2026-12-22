@@ -11,7 +11,7 @@ import { useNav } from '../app/nav';
 import { AUTO_LOCK_CHOICES, addressFor, useWallet, type Appearance } from '../app/store';
 import { NetBadge } from '../ui/asset-icon';
 import { HexMark, VAULT_FALLBACK } from '../ui/brand';
-import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconPlus, IconTrash, IconWords, type Icon } from '../ui/icons';
+import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconMove, IconPlus, IconTrash, IconWords, type Icon } from '../ui/icons';
 import { Button, CopyButton, Field, Group, Notice, Page, Row, Segmented, Sheet, Spinner, Toggle, useToast } from '../ui/kit';
 import { PhraseGrid, StrengthBar } from '../ui/phrase';
 
@@ -119,6 +119,7 @@ export function SettingsTab() {
         </Group>
 
         <Group title="Vault">
+          <Row leading={<Glyph icon={IconMove} />} title="Move USDT" sub="Between your Vault and this wallet" chevron onClick={() => push({ name: 'transfer' })} />
           {me?.signedIn ? (
             <>
               <Row leading={<HexMark size={36} />} title={me.name || 'Signed in'} sub={me.uid ? `Account ${me.uid}` : undefined} />

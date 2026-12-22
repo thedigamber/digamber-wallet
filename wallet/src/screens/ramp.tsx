@@ -1,299 +1,476 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { encodeBase64, getBytes, type HDNodeWallet } from 'ethers';
-import { STABLES, nativeOf, networkOf, sameAsset, type Asset } from '../chain/assets';
+import { assetKey, networkOf } from '../chain/assets';
 import { formatAmount } from '../chain/format';
+import { copyNow, copyText } from '../app/clipboard';
 import { useHoldings } from '../app/holdings';
 import { useNav, type Route } from '../app/nav';
 import { useWallet } from '../app/store';
-import { AssetIcon } from '../ui/asset-icon';
-import { IconCard, IconCheck, IconDown, IconExternal, IconSell, IconSend, type Icon } from '../ui/icons';
-import { Button, Page, Row, Segmented, Sheet, cx } from '../ui/kit';
+import { chooseCountry, countryName, inText, loadRamp, otherCountry, type CountryOffers, type Offer, type RampInfo, type Speed } from '../ramp/data';
+import { COINS, SERVICES, coinFor, coinOf, fillsAddress, firstCoin, fitOf, serviceLink, symbolOf, type Fit, type Side } from '../ramp/links';
+import { AssetIcon, NetBadge } from '../ui/asset-icon';
+import { IconCard, IconCheck, IconClock, IconDown, IconExternal, IconGlobe, IconQr, IconReceive, IconRefresh, IconSearch, IconSell, IconSend, type Icon } from '../ui/icons';
+import { Button, CopyButton, Notice, Page, Row, Segmented, Sheet, Skeleton, useToast } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 
-type Side = 'buy' | 'sell';
-
-interface Pair {
-  asset: Asset;
-  code: string;
-  net: string;
-}
-
-interface Proof {
-  code: number;
-  hash: string;
-}
-
-const WIDGET = 'https://widget.mtpelerin.com/';
-const WIDGET_KEY = '954139b2-ef3e-4914-82ea-33192d3f43d3';
-
-const NETS: Record<string, string> = {
-  '1': 'mainnet',
-  '10': 'optimism_mainnet',
-  '56': 'bsc_mainnet',
-  '137': 'matic_mainnet',
-  '8453': 'base_mainnet',
-  '42161': 'arbitrum_mainnet',
-  '43114': 'avalanche_mainnet',
-};
-
 type RampRoute = Extract<Route, { name: 'ramp' }>;
+type Panel = null | 'coin' | 'country' | 'offer';
 
-const proofs = new WeakMap<HDNodeWallet, Proof>();
-const memory = new WeakMap<RampRoute, { side: Side; pair: Pair }>();
-
-function stable(net: string, symbol: 'USDT' | 'USDC'): Asset {
-  const a = STABLES.find((x) => x.net === net && x.symbol === symbol);
-  if (!a) throw new Error('Missing stablecoin');
-  return a;
+interface Choice extends Offer {
+  coin: string;
+  fit: Fit;
 }
 
-function pair(asset: Asset): Pair {
-  return { asset, code: asset.symbol, net: NETS[asset.net] };
+const memory = new WeakMap<RampRoute, { side: Side; coin: string | null }>();
+
+const SPEED: Record<Speed, string> = { 1: 'Usually minutes', 2: 'Usually the same day', 3: '1 to 3 days' };
+const SPEED_SHORT: Record<Speed, string> = { 1: 'Minutes', 2: 'Same day', 3: '1 to 3 days' };
+const QR_METHODS = new Set(['UPI', 'Pix', 'VietQR', 'QRIS', 'QR Ph', 'QR code']);
+const BANK_METHODS = /bank|IMPS|SEPA|SPEI|PSE|Khipu|InstaPay|Interac|ACH|Wire|iDEAL|EPS|BLIK|Multibanco/i;
+const FROM_NOTE = { saved: 'Chosen by you', seen: 'Found from your connection', guess: 'Found from your time zone' };
+
+const PLAIN_WORDS = new Set(['Card', 'Bank transfer', 'Instant bank transfer', 'Mobile money', 'E-wallet']);
+
+function inSentence(method: string): string {
+  if (method === 'Visa card') return 'a Visa card';
+  return PLAIN_WORDS.has(method) ? method.charAt(0).toLowerCase() + method.slice(1) : method;
 }
 
-const RAMP_PAIRS: Pair[] = [
-  pair(stable('56', 'USDT')),
-  pair(stable('1', 'USDT')),
-  pair(stable('137', 'USDT')),
-  pair(stable('42161', 'USDT')),
-  pair(stable('10', 'USDT')),
-  pair(stable('56', 'USDC')),
-  pair(stable('1', 'USDC')),
-  pair(stable('137', 'USDC')),
-  pair(stable('42161', 'USDC')),
-  pair(stable('8453', 'USDC')),
-  pair(stable('10', 'USDC')),
-  pair(stable('43114', 'USDC')),
-  pair(nativeOf('56')),
-  pair(nativeOf('1')),
-  pair(nativeOf('42161')),
-  pair(nativeOf('8453')),
-  pair(nativeOf('10')),
-  pair(nativeOf('137')),
-  pair(nativeOf('43114')),
-];
-
-function darkMode(): boolean {
-  const theme = document.documentElement.dataset.theme;
-  if (theme === 'dark') return true;
-  if (theme === 'light') return false;
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+function glyphFor(method: string): Icon {
+  if (QR_METHODS.has(method)) return IconQr;
+  return BANK_METHODS.test(method) ? IconSell : IconCard;
 }
 
-function rampUrl(side: Side, p: Pair, address: string, proof: Proof | null, ref: string | undefined, dark: boolean): string {
-  const q = new URLSearchParams({
-    _ctkn: WIDGET_KEY,
-    type: 'direct-link',
-    lang: 'en',
-    tabs: 'buy,sell',
-    tab: side,
-    net: p.net,
-    nets: p.net,
-    crys: p.code,
-    bdc: p.code,
-    dnet: p.net,
-    ssc: p.code,
-    snet: p.net,
-  });
-  if (proof) {
-    q.set('addr', address);
-    q.set('code', String(proof.code));
-    q.set('hash', proof.hash);
+function listed(items: string[], word: string): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`;
+}
+
+function coinLabel(id: string): string {
+  const { asset } = coinOf(id);
+  return `${asset.symbol} on ${networkOf(asset).name}`;
+}
+
+function choicesFor(offers: CountryOffers | undefined, side: Side, coin: string, country: string): Choice[] {
+  if (!offers) return [];
+  const blocked = offers.blocked[side];
+  const list: Choice[] = [];
+  for (const o of offers[side]) {
+    const use = coinFor(o.id, side, coin, country, blocked);
+    if (use) list.push({ ...o, coin: use.coin, fit: use.fit });
   }
-  if (ref && /^[A-Za-z0-9_-]{1,64}$/.test(ref)) q.set('rfr', ref);
-  if (dark) q.set('mode', 'dark');
-  return `${WIDGET}?${q.toString()}`;
+  return [...list.filter((c) => c.coin === coin), ...list.filter((c) => c.coin !== coin)];
 }
 
-function Feature({ icon: I, title, children }: { icon: Icon; title: string; children: ReactNode }) {
+function coinsFor(offers: CountryOffers | undefined, side: Side, country: string): string[] {
+  if (!offers) return [];
+  return COINS.map((c) => c.id).filter((id) => !offers.blocked[side].includes(symbolOf(id)) && offers[side].some((o) => fitOf(o.id, side, id, country)));
+}
+
+function PickRow({ leading, title, sub, trailing, label, onClick }: { leading: ReactNode; title: string; sub: string; trailing?: ReactNode; label: string; onClick: () => void }) {
   return (
-    <div className="flex gap-3.5 px-4 py-3.5 [&+&]:border-t [&+&]:border-line">
-      <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-raised text-ink">
+    <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.985 }} transition={spring.tap} aria-label={label} className="flex w-full items-center gap-3.5 p-4 text-left transition-colors hover:bg-raised/60 [&+&]:border-t [&+&]:border-line">
+      {leading}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 text-[16px] font-semibold">
+          <span className="truncate">{title}</span>
+          <IconDown size={16} strokeWidth={2.2} className="shrink-0 text-ink-3" />
+        </span>
+        <span className="mt-0.5 block truncate text-[13.5px] text-ink-3">{sub}</span>
+      </span>
+      {trailing}
+    </motion.button>
+  );
+}
+
+function Methods({ items }: { items: string[] }) {
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {items.map((m) => (
+        <li key={m} className="inline-flex h-8 items-center rounded-full bg-raised px-3 text-[13.5px] font-medium text-ink">
+          {m}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BestCard({ choice, side, wanted, onOpen }: { choice: Choice; side: Side; wanted: string; onOpen: () => void }) {
+  const buy = side === 'buy';
+  return (
+    <section aria-label={SERVICES[choice.id].name} className="mt-3 rounded-[24px] bg-sheet p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 className="text-[19px] font-semibold tracking-[-0.02em]">{SERVICES[choice.id].name}</h3>
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] font-medium text-ink-2">
+          <IconClock size={15} strokeWidth={2} />
+          {SPEED[choice.speed]}
+        </span>
+      </div>
+      <p className="mb-2.5 mt-3.5 text-[13.5px] text-ink-3">{buy ? 'Pay with' : 'Money arrives by'}</p>
+      <Methods items={choice.methods} />
+      {choice.coin !== wanted && (
+        <p className="mt-3.5 text-[14px] leading-[1.5] text-ink-2">
+          {buy ? 'Sells' : 'Buys'} {coinLabel(choice.coin)} here.
+        </p>
+      )}
+      <Button className="mt-5" onClick={onOpen}>
+        {buy ? 'Buy' : 'Sell'} {symbolOf(choice.coin)}
+      </Button>
+    </section>
+  );
+}
+
+function OtherRow({ choice, side, wanted, onOpen }: { choice: Choice; side: Side; wanted: string; onOpen: () => void }) {
+  const I = glyphFor(choice.methods[0]);
+  const name = SERVICES[choice.id].name;
+  const methods = choice.methods.join(', ');
+  return (
+    <motion.button type="button" onClick={onOpen} whileTap={{ scale: 0.985 }} transition={spring.tap} aria-label={`${side === 'buy' ? 'Buy with' : 'Sell with'} ${name}. ${methods}. ${SPEED[choice.speed]}`} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-raised/60 [&+&]:border-t [&+&]:border-line">
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-raised text-ink">
         <I size={19} strokeWidth={1.9} />
       </span>
-      <div className="min-w-0 flex-1">
-        <span className="block text-[15.5px] font-semibold tracking-[-0.01em]">{title}</span>
-        <span className="mt-0.5 block text-[14px] leading-[1.5] text-ink-2">{children}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{name}</span>
+          <span className="shrink-0 text-[13px] text-ink-3">{SPEED_SHORT[choice.speed]}</span>
+        </span>
+        <span className="mt-0.5 block truncate text-[13.5px] text-ink-3">{methods}</span>
+        {choice.coin !== wanted && <span className="mt-0.5 block truncate text-[13.5px] text-ink-2">{coinLabel(choice.coin)}</span>}
+      </span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3" aria-hidden="true">
+        <path d="m9.5 5 7 7-7 7" />
+      </svg>
+    </motion.button>
+  );
+}
+
+function Steps({ items }: { items: ReactNode[] }) {
+  return (
+    <ol className="mt-5 space-y-3.5">
+      {items.map((x, i) => (
+        <li key={i} className="flex gap-3.5">
+          <span className="mt-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-raised text-[13px] font-semibold tnum">{i + 1}</span>
+          <span className="min-w-0 flex-1 text-[15px] leading-[1.55] text-ink-2">{x}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function OfferSheet({ choice, side, country, currency, address, onSend }: { choice: Choice; side: Side; country: string; currency?: string; address: string; onSend: () => void }) {
+  const toast = useToast();
+  const { name, site } = SERVICES[choice.id];
+  const { asset } = coinOf(choice.coin);
+  const net = networkOf(asset);
+  const buy = side === 'buy';
+  const filled = fillsAddress(choice.id, side);
+  const href = serviceLink(choice.id, { side, coin: choice.coin, country, currency, address });
+  const paste = buy && !filled;
+  const pick = choice.fit === 'pick' ? `Choose ${asset.symbol} on ${net.name} on their page.` : null;
+  const steps = buy
+    ? [
+        pick,
+        filled ? 'Enter an amount. Your address is filled in, so just check that it matches the one above.' : `Enter an amount, and paste your address when ${name} asks for it. It is copied when you continue.`,
+        `Pay with ${listed(choice.methods.slice(0, 3).map(inSentence), 'or')}. The ${asset.symbol} comes straight to this wallet.`,
+      ]
+    : [pick, `Enter how much ${asset.symbol} to sell and where the money should go.`, `Come back here and send the ${asset.symbol} to the address ${name} gives you.`];
+
+  return (
+    <div>
+      {buy ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-raised p-4">
+          <AssetIcon asset={asset} size={40} />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] text-ink-3">Your {net.name} address</p>
+            <p className="mono-addr mt-0.5 text-[13.5px] leading-[1.5]">{address}</p>
+          </div>
+          <CopyButton kind="plain" onCopy={() => copyText(address)} label="Copy your address" />
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 rounded-2xl bg-raised p-4">
+          <AssetIcon asset={asset} size={40} />
+          <div className="min-w-0 flex-1">
+            <p className="text-[16px] font-semibold">{asset.symbol}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-3">
+              <NetBadge net={net.id} size={15} className="ring-0" />
+              {net.name}
+            </p>
+          </div>
+        </div>
+      )}
+      <Steps items={steps.filter(Boolean)} />
+      <motion.a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        whileTap={{ scale: 0.97 }}
+        transition={spring.tap}
+        onClick={() => {
+          haptic('tick');
+          if (paste && copyNow(address)) toast.show('Address copied', 'success');
+        }}
+        className="mt-6 inline-flex h-[54px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-cta px-4 text-[16.5px] font-semibold tracking-[-0.005em] text-cta-ink max-[350px]:text-[15.5px]"
+      >
+        {paste ? 'Copy address and continue' : `Continue to ${name}`}
+        <IconExternal size={18} strokeWidth={2} />
+      </motion.a>
+      {!buy && (
+        <Button kind="secondary" className="mt-2.5" icon={IconSend} onClick={onSend}>
+          Send {asset.symbol}
+        </Button>
+      )}
+      <p className="mt-4 text-center text-[13px] leading-[1.5] text-ink-3">Opens {site} in your browser. The first time, they check your ID.</p>
+    </div>
+  );
+}
+
+function CountrySheet({ info, code, saved, onPick }: { info: RampInfo; code: string | null; saved: boolean; onPick: (code: string | undefined) => void }) {
+  const [q, setQ] = useState('');
+  const all = useMemo(() => [...info.directory.keys()].map((c) => ({ code: c, name: countryName(c) })).sort((a, b) => a.name.localeCompare(b.name)), [info]);
+  const found = chooseCountry(info, undefined);
+  const t = q.trim().toLowerCase();
+  const shown = t ? all.filter((c) => c.name.toLowerCase().includes(t) || c.code.toLowerCase() === t) : all;
+  return (
+    <div data-autofocus tabIndex={-1} className="outline-none">
+      <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-raised px-4">
+        <IconSearch size={19} className="text-ink-3" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search countries" aria-label="Search countries" autoComplete="off" className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-3" />
+      </label>
+      <div className="-mx-1 mt-2 min-h-[46vh] pb-2">
+        {!t && found.code && (
+          <Row
+            leading={
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-raised">
+                <IconGlobe size={19} />
+              </span>
+            }
+            title="Automatic"
+            sub={countryName(found.code)}
+            trailing={saved ? null : <IconCheck size={20} strokeWidth={2.2} className="text-ink" />}
+            onClick={() => onPick(undefined)}
+          />
+        )}
+        {shown.map((c) => (
+          <Row key={c.code} title={c.name} trailing={saved && c.code === code ? <IconCheck size={20} strokeWidth={2.2} className="text-ink" /> : null} onClick={() => onPick(c.code)} />
+        ))}
+        {!shown.length && <p className="px-4 py-8 text-center text-[14.5px] leading-[1.55] text-ink-3">No service covers that country yet. You can still receive crypto from anyone.</p>}
       </div>
     </div>
   );
 }
 
-function Step({ n, title, children, action, last }: { n: number; title: string; children: ReactNode; action: ReactNode; last?: boolean }) {
-  return (
-    <li className="relative flex gap-4 pb-7 last:pb-0">
-      {!last && <span aria-hidden="true" className="absolute bottom-0 left-[15px] top-9 w-px bg-line" />}
-      <span className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-raised text-[14px] font-semibold text-ink tnum">{n}</span>
-      <div className="min-w-0 flex-1 pt-1">
-        <h3 className="text-[16.5px] font-semibold tracking-[-0.01em]">{title}</h3>
-        <p className="mt-1 text-[14.5px] leading-[1.55] text-ink-2">{children}</p>
-        <div className="mt-3.5">{action}</div>
-      </div>
-    </li>
-  );
-}
-
-function Continue({ href, primary = true }: { href: string | null; primary?: boolean }) {
-  const cls = cx(
-    'inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-[15.5px] font-semibold tracking-[-0.005em] transition-colors duration-200',
-    primary ? 'bg-cta text-cta-ink' : 'bg-raised text-ink hover:bg-sunken',
-  );
-  if (!href) {
-    return (
-      <span className={cx(cls, 'opacity-50')} aria-disabled="true">
-        Continue to Mt Pelerin
-        <IconExternal size={17} strokeWidth={2} />
-      </span>
-    );
-  }
-  return (
-    <motion.a href={href} target="_blank" rel="noopener noreferrer" whileTap={{ scale: 0.97 }} transition={spring.tap} onClick={() => haptic('tick')} className={cls}>
-      Continue to Mt Pelerin
-      <IconExternal size={17} strokeWidth={2} />
-    </motion.a>
-  );
-}
-
-function useProof(wallet: HDNodeWallet | undefined): Proof | false | null {
-  const [proof, setProof] = useState<Proof | false | null>(() => (wallet && proofs.get(wallet)) || null);
-  useEffect(() => {
-    if (!wallet) return;
-    const known = proofs.get(wallet);
-    if (known) {
-      setProof(known);
-      return;
-    }
-    let live = true;
-    const code = 1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
-    wallet.signMessage(`MtPelerin-${code}`).then(
-      (signature) => {
-        const made = { code, hash: encodeBase64(getBytes(signature)) };
-        proofs.set(wallet, made);
-        if (live) setProof(made);
-      },
-      () => {
-        if (live) setProof(false);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [wallet]);
-  return proof;
-}
-
 export function Ramp({ route }: { route: RampRoute }) {
   const { back, push } = useNav();
-  const { session, config } = useWallet();
-  const { balanceOf, ready } = useHoldings();
+  const { prefs, setPrefs, addressOf } = useWallet();
+  const h = useHoldings();
   const [side, setSide] = useState<Side>(() => memory.get(route)?.side ?? route.side);
-  const [choice, setChoice] = useState<Pair>(() => memory.get(route)?.pair ?? RAMP_PAIRS[0]);
-  const [picking, setPicking] = useState(false);
-  const wallet = session?.wallet;
-  const proof = useProof(wallet);
+  const [picked, setPicked] = useState<string | null>(() => memory.get(route)?.coin ?? null);
+  const [info, setInfo] = useState<RampInfo | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [opened, setOpened] = useState<Choice | null>(null);
   const buy = side === 'buy';
 
   useEffect(() => {
-    memory.set(route, { side, pair: choice });
-  }, [route, side, choice]);
+    let alive = true;
+    setFailed(false);
+    loadRamp().then(
+      (r) => alive && setInfo(r),
+      () => alive && setFailed(true),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [tries]);
 
-  const href = useMemo(
-    () => (wallet && proof !== null ? rampUrl(side, choice, wallet.address, proof || null, config?.rampRef, darkMode()) : null),
-    [wallet, proof, side, choice, config?.rampRef],
-  );
-  const held = balanceOf(choice.asset);
-  const net = networkOf(choice.asset);
+  useEffect(() => {
+    memory.set(route, { side, coin: picked });
+  }, [route, side, picked]);
+
+  const where = info ? chooseCountry(info, prefs.country) : { code: null, from: null };
+  const code = where.code;
+  const offers = info && code ? info.directory.get(code) : undefined;
+  const coins = useMemo(() => (code ? coinsFor(offers, side, code) : []), [offers, side, code]);
+  const starting = useMemo(() => {
+    if (!offers || !code) return COINS[0].id;
+    if (side === 'sell') {
+      const byKey = new Map(coins.map((id) => [assetKey(coinOf(id).asset), id]));
+      const mine = h.holdings.filter((x) => x.raw > 0n && byKey.has(x.key)).sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0))[0];
+      if (mine) return byKey.get(mine.key) as string;
+    }
+    const lead = offers[side][0] ?? offers[side === 'buy' ? 'sell' : 'buy'][0];
+    return (lead && firstCoin(lead.id, side, code, offers.blocked[side])) || coins[0] || COINS[0].id;
+  }, [offers, code, side, coins, h.holdings]);
+  const coin = picked && coins.includes(picked) ? picked : starting;
+  const { asset } = coinOf(coin);
+  const net = networkOf(asset);
+  const choices = useMemo(() => (code ? choicesFor(offers, side, coin, code) : []), [offers, side, coin, code]);
+  const [best, ...others] = choices;
+  const name = code ? countryName(code) : '';
+  const close = () => setPanel(null);
+  const other = info ? otherCountry(info, code, where.from) : null;
+  const pickCountry = (c: string | undefined) => {
+    setPrefs({ country: c });
+    setPicked(null);
+  };
+  const openOffer = (c: Choice) => {
+    haptic('tick');
+    setOpened(c);
+    setPanel('offer');
+  };
 
   return (
     <Page title="Buy and sell" onBack={back} large>
       <div className="px-5">
         <Segmented<Side> id="ramp-side" value={side} onChange={setSide} className="w-full" options={[{ value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }]} />
-        <motion.button
-          type="button"
-          onClick={() => setPicking(true)}
-          whileTap={{ scale: 0.985 }}
-          transition={spring.tap}
-          aria-label={`Coin: ${choice.asset.symbol} on ${net.name}. Change coin`}
-          className="mt-5 flex w-full items-center gap-3.5 rounded-[24px] bg-sheet p-4 text-left transition-colors hover:bg-raised/60"
-        >
-          <AssetIcon asset={choice.asset} size={44} />
-          <div className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-[16px] font-semibold">
-              {choice.asset.symbol}
-              <IconDown size={16} strokeWidth={2.2} className="text-ink-3" />
-            </span>
-            <span className="block truncate text-[13.5px] text-ink-3">on {net.name}</span>
-          </div>
-          <div className="shrink-0 text-right">
-            <span className="block text-[13px] text-ink-3">In this wallet</span>
-            <span className="block text-[15.5px] font-semibold tnum">{ready ? formatAmount(held, choice.asset.decimals, { max: 6 }) : '...'}</span>
-          </div>
-        </motion.button>
+
+        <div className="mt-5 overflow-hidden rounded-[24px] bg-sheet">
+          <PickRow
+            label={`Coin: ${asset.symbol} on ${net.name}. Change coin`}
+            leading={<AssetIcon asset={asset} size={44} />}
+            title={asset.symbol}
+            sub={`on ${net.name}`}
+            onClick={() => coins.length && setPanel('coin')}
+            trailing={
+              <span className="shrink-0 text-right">
+                <span className="block text-[13px] text-ink-3">In this wallet</span>
+                <span className="mt-0.5 block text-[15.5px] font-semibold tnum">{h.ready ? formatAmount(h.balanceOf(asset), asset.decimals, { max: 6 }) : '...'}</span>
+              </span>
+            }
+          />
+          <PickRow
+            label={code ? `Country: ${name}. Change country` : 'Choose your country'}
+            leading={
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-raised">
+                <IconGlobe size={22} />
+              </span>
+            }
+            title={code ? name : info ? 'Choose your country' : failed ? 'Your country' : 'Finding your country'}
+            sub={where.from ? FROM_NOTE[where.from] : 'Shows the services that work there'}
+            onClick={() => info && setPanel('country')}
+          />
+        </div>
+        {other && (
+          <p className="mt-1.5 text-center text-[14px] leading-[1.5] text-ink-3">
+            Not in {inText(name)}?{' '}
+            <button type="button" onClick={() => pickCountry(other)} className="inline-flex h-11 items-center px-1 font-semibold text-ink underline-offset-4 hover:underline">
+              Switch to {inText(countryName(other))}
+            </button>
+          </p>
+        )}
+
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={side} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
-            {buy ? (
-              <>
-                <h2 className="mt-7 text-[22px] font-semibold leading-[1.25] tracking-[-0.02em]">Buy crypto by card or bank transfer</h2>
-                <p className="mt-2 text-[15px] leading-[1.55] text-ink-2">Mt Pelerin, a Swiss exchange service, sells you the coins and sends them straight to this wallet. You pay and verify on their site.</p>
-                <div className="mt-5 overflow-hidden rounded-[22px] bg-sheet">
-                  <Feature icon={IconCard} title="Card">
-                    Visa or Mastercard, paid in USD, EUR, GBP or CHF. Card payments need a one-time ID check.
-                  </Feature>
-                  <Feature icon={IconSell} title="Bank transfer">
-                    SEPA, Swiss or SWIFT transfer. Without an ID check you can buy up to CHF 999 in 30 days, and those coins arrive after 7 days.
-                  </Feature>
+          {failed ? (
+            <motion.div key="failed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-8 text-center">
+              <p className="text-[15px] leading-[1.55] text-ink-2">The list of services could not be loaded. Check your internet connection.</p>
+              <Button kind="secondary" size="md" full={false} icon={IconRefresh} className="mt-4" onClick={() => setTries((n) => n + 1)}>
+                Try again
+              </Button>
+            </motion.div>
+          ) : !info ? (
+            <motion.div key="loading" exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="mt-7" aria-busy="true">
+              <Skeleton className="h-6 w-40" />
+              <Skeleton className="mt-3 h-[212px] w-full rounded-[24px]" />
+              <Skeleton className="mt-7 h-[132px] w-full rounded-[22px]" />
+            </motion.div>
+          ) : (
+            <motion.div key={`${code}:${side}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
+              {!code ? (
+                <div className="mt-8 text-center">
+                  <p className="text-[15px] leading-[1.55] text-ink-2">Pick your country to see who can {buy ? 'sell you crypto' : 'buy your crypto'} there.</p>
+                  <Button size="md" full={false} className="mt-4" onClick={() => setPanel('country')}>
+                    Choose country
+                  </Button>
                 </div>
-                <div className="mt-6">
-                  <Continue href={href} />
+              ) : !best ? (
+                <div className="mt-8 rounded-[24px] bg-sheet p-5">
+                  <h2 className="text-[19px] font-semibold tracking-[-0.02em]">
+                    No {buy ? 'buying' : 'selling'} in {inText(name)} yet
+                  </h2>
+                  <p className="mt-2 text-[15px] leading-[1.55] text-ink-2">None of the services in this wallet work there. You can still receive crypto from anyone and send it anywhere.</p>
+                  <Button kind="secondary" size="md" icon={IconReceive} className="mt-5" onClick={() => push({ name: 'receive', asset })}>
+                    Receive {asset.symbol}
+                  </Button>
                 </div>
-              </>
-            ) : (
-              <>
-                <h2 className="mt-7 text-[22px] font-semibold leading-[1.25] tracking-[-0.02em]">Sell crypto to your bank account</h2>
-                <p className="mt-2 text-[15px] leading-[1.55] text-ink-2">Mt Pelerin buys your coins and pays you by bank transfer: SEPA in euros, a Swiss transfer in francs or SWIFT for other currencies.</p>
-                <ol className="mt-7">
-                  <Step n={1} title="Start on Mt Pelerin" action={<Continue href={href} />}>
-                    Enter the amount and the bank account that should receive the money.
-                  </Step>
-                  <Step
-                    n={2}
-                    title="Send the coins"
-                    last
-                    action={
-                      <Button kind="secondary" size="md" full={false} icon={IconSend} onClick={() => push({ name: 'send', asset: choice.asset })}>
-                        Send {choice.asset.symbol}
-                      </Button>
-                    }
-                  >
-                    Send them from this wallet to the address Mt Pelerin shows you. Without an ID check you can sell up to CHF 999 in 30 days.
-                  </Step>
-                </ol>
-              </>
-            )}
-            <p className="mt-8 text-[13.5px] leading-[1.5] text-ink-3">This wallet signs a short message so Mt Pelerin knows the address is yours. The signature cannot move your coins.</p>
-          </motion.div>
+              ) : (
+                <>
+                  <h2 className="mt-7 text-[20px] font-semibold tracking-[-0.02em]">Best for {inText(name)}</h2>
+                  <BestCard choice={best} side={side} wanted={coin} onOpen={() => openOffer(best)} />
+                  {offers?.strict && (
+                    <Notice tone="warn" className="mt-4">
+                      {name} limits crypto by law. Check the rules before you go on.
+                    </Notice>
+                  )}
+                  {others.length > 0 && (
+                    <>
+                      <h2 className="mt-7 text-[17px] font-semibold tracking-[-0.01em]">Other ways</h2>
+                      <div className="mt-3 overflow-hidden rounded-[22px] bg-sheet">
+                        {others.map((c) => (
+                          <OtherRow key={c.id} choice={c} side={side} wanted={coin} onOpen={() => openOffer(c)} />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  <p className="mt-6 text-[13.5px] leading-[1.55] text-ink-3">
+                    Prices and fees differ, so compare the final amount before you {buy ? 'pay' : 'sell'}. These companies are separate from Digamber and have their own terms.
+                  </p>
+                </>
+              )}
+            </motion.div>
+          )}
         </AnimatePresence>
       </div>
-      <Sheet open={picking} onClose={() => setPicking(false)} title="Choose a coin">
+
+      <Sheet open={panel === 'coin'} onClose={close} title="Choose a coin">
         <div className="-mx-1 pb-2">
-          {RAMP_PAIRS.map((p) => {
-            const selected = sameAsset(p.asset, choice.asset);
+          {coins.map((id) => {
+            const a = coinOf(id).asset;
             return (
               <Row
-                key={`${p.asset.net}:${p.asset.address || 'native'}`}
-                leading={<AssetIcon asset={p.asset} size={36} />}
-                title={p.asset.symbol}
-                sub={networkOf(p.asset).name}
-                trailing={selected ? <IconCheck size={20} strokeWidth={2.2} className="text-ink" /> : null}
+                key={id}
+                leading={<AssetIcon asset={a} size={36} />}
+                title={a.symbol}
+                sub={networkOf(a).name}
+                trailing={id === coin ? <IconCheck size={20} strokeWidth={2.2} className="text-ink" /> : null}
                 onClick={() => {
-                  setChoice(p);
-                  setPicking(false);
+                  setPicked(id);
+                  close();
                 }}
               />
             );
           })}
         </div>
+      </Sheet>
+
+      <Sheet open={panel === 'country' && info !== null} onClose={close} title="Your country">
+        {info && (
+          <CountrySheet
+            info={info}
+            code={code}
+            saved={where.from === 'saved'}
+            onPick={(c) => {
+              pickCountry(c);
+              close();
+            }}
+          />
+        )}
+      </Sheet>
+
+      <Sheet open={panel === 'offer' && opened !== null} onClose={close} title={opened ? `${buy ? 'Buy with' : 'Sell with'} ${SERVICES[opened.id].name}` : ''}>
+        {opened && code && (
+          <OfferSheet
+            choice={opened}
+            side={side}
+            country={code}
+            currency={offers?.currency}
+            address={addressOf(coinOf(opened.coin).asset.net) || ''}
+            onSend={() => {
+              close();
+              push({ name: 'send', asset: coinOf(opened.coin).asset });
+            }}
+          />
+        )}
       </Sheet>
     </Page>
   );

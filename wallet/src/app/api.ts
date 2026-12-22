@@ -44,7 +44,11 @@ export interface WalletConfig {
   signInUrl: string;
   version: string;
   filmSong?: boolean;
-  rampRef?: string;
+}
+
+export interface RampAnswer {
+  country: string | null;
+  services: unknown;
 }
 
 export interface Prices {
@@ -89,6 +93,7 @@ export interface VaultMove {
 
 export const api = {
   config: () => call<WalletConfig>('GET', '/api/config'),
+  ramp: () => call<RampAnswer>('GET', '/api/ramp'),
   prices: () =>
     call<Prices>('GET', '/api/prices').then((p) => {
       rememberFiat(p.fiat);

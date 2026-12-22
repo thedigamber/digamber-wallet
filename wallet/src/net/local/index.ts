@@ -29,7 +29,7 @@ export async function handle(method: string, path: string, body: unknown): Promi
   if (!parts || parts[0] !== 'api' || parts.length < 2) return null;
   const [, area, ...rest] = parts;
   if (area === 'config' && method === 'GET' && !rest.length) {
-    return json({ gasless: false, vaultUrl: VAULT_FALLBACK, signInUrl: VAULT_FALLBACK, version: WALLET_VERSION, filmSong: false, rampRef: '' });
+    return json({ gasless: false, vaultUrl: VAULT_FALLBACK, signInUrl: VAULT_FALLBACK, version: WALLET_VERSION, filmSong: false });
   }
   if (area === 'prices') {
     if (method === 'GET' && !rest.length) return basePricesRoute();

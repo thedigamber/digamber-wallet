@@ -53,6 +53,6 @@
 
     <rect x="636" y="280" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
     <text x="652" y="302" fill="#f3f5f9" font-size="13.5" font-weight="600">Byte-for-Byte Deterministic Live Verification</text>
-    <text x="652" y="320" fill="#94a3b8" font-size="12">npm run verify matches all 134 live files on wallet.digamber.in SHA-256 against this source</text>
+    <text x="652" y="320" fill="#94a3b8" font-size="12">npm run verify matches all 135 live files on wallet.digamber.in SHA-256 against this source</text>
   </g>
 </svg>

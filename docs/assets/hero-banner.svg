@@ -52,7 +52,7 @@
   <circle cx="328" cy="60" r="4" fill="#fb3d63">
     <animate attributeName="opacity" values="1;0.4;1" dur="2.2s" repeatCount="indefinite"/>
   </circle>
-  <text x="342" y="64" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1.3">DIGAMBER WALLET · v2.2.0 · OPEN SOURCE</text>
+  <text x="342" y="64" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1.3">DIGAMBER WALLET · v2.3.0 · OPEN SOURCE</text>
 
   <text x="310" y="116" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="42" font-weight="700" letter-spacing="-0.6">Digamber Wallet</text>
 
@@ -69,7 +69,7 @@
     <text x="536" y="269" fill="#8f9bb3" font-size="12.5">ERC-20 · BEP-20 · SPL · TRC-20</text>
 
     <rect x="730" y="216" width="194" height="72" rx="12" fill="#121826" stroke="#253047" stroke-width="1"/>
-    <text x="746" y="246" fill="#4ade80" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" font-weight="700">134 LIVE MATCH</text>
+    <text x="746" y="246" fill="#4ade80" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" font-weight="700">135 LIVE MATCH</text>
     <text x="746" y="269" fill="#8f9bb3" font-size="12.5">Byte-for-byte npm run verify</text>
 
     <rect x="940" y="216" width="204" height="72" rx="12" fill="#121826" stroke="#253047" stroke-width="1"/>

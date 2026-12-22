@@ -10,6 +10,12 @@ export async function copyText(text: string): Promise<boolean> {
   return fallback(text);
 }
 
+export function copyNow(text: string): boolean {
+  if (fallback(text)) return true;
+  copyText(text).catch(() => false);
+  return false;
+}
+
 function fallback(text: string): boolean {
   const area = document.createElement('textarea');
   area.value = text;
