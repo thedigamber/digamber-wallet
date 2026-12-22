@@ -61,4 +61,7 @@ export const IconMoon = make(<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 
 export const IconQr = make(<><rect x="4" y="4" width="6" height="6" rx="1.2" /><rect x="14" y="4" width="6" height="6" rx="1.2" /><rect x="4" y="14" width="6" height="6" rx="1.2" /><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 18.5V20M18.5 14H20" /></>);
 export const IconLayers = make(<><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z" /><path d="m3.5 12 8.5 4.5 8.5-4.5" /><path d="m3.5 16 8.5 4.5 8.5-4.5" /></>);
 export const IconCode = make(<><path d="m8.5 7.5-4.5 4.5 4.5 4.5" /><path d="m15.5 7.5 4.5 4.5-4.5 4.5" /><path d="m13.5 5-3 14" /></>);
+export const IconCard = make(<><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18" /><path d="M7 15h3.5" /></>);
+export const IconBuy = make(<><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18" /><path d="M14.5 15h3" /><path d="M16 13.5v3" /></>);
+export const IconSell = make(<><path d="M3.5 9 12 4.5 20.5 9" /><path d="M4.5 20h15" /><path d="M6.5 11v6" /><path d="M10.2 11v6" /><path d="M13.8 11v6" /><path d="M17.5 11v6" /></>);
 export const IconCoins = make(<><ellipse cx="9" cy="7" rx="5.5" ry="2.5" /><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5" /><path d="M3.5 11v4c0 1.4 2.5 2.5 5.5 2.5" /><ellipse cx="15" cy="13" rx="5.5" ry="2.5" /><path d="M9.5 13v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-4" /></>);

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { WrongPasswordError } from '../core/seal';
 import { useWallet } from '../app/store';
-import { HexMark, ModeSwitch, VAULT_FALLBACK } from '../ui/brand';
+import { HexMark, AppSwitch, VAULT_FALLBACK } from '../ui/brand';
 import { IconFingerprint } from '../ui/icons';
 import { Button, Notice, Sheet, Spinner, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
@@ -92,8 +92,8 @@ export function Unlock() {
     <div className="page overflow-hidden text-white">
       <SkyLayers state={sky} />
       <div className="relative z-10 flex h-full flex-col pt-safe">
-        <header className="flex h-14 items-center justify-center">
-          <ModeSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
+        <header className="flex h-14 items-center px-4">
+          <AppSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
         </header>
         <div className="flex flex-1 flex-col items-center justify-center px-7 text-center">
           <motion.div initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={spring.soft} className="relative">

@@ -3,11 +3,12 @@ import { b58check } from '../core/keys';
 import type { Asset } from './assets';
 import { assetKey } from './assets';
 import { SendError, type RemoteTx, type SendPlan, type TxState } from './types';
+import { apiFetch } from '../net/api';
 
 async function tronApi<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api/tron/${path}`, {
+    res = await apiFetch(`/api/tron/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       credentials: 'omit',
       cache: 'no-store',

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WALLET_VERSION } from '../app/version';
 import { motion } from 'motion/react';
 import { shortAddress } from '../chain/format';
 import { NETWORKS, network } from '../chain/networks';
@@ -162,7 +163,7 @@ export function SettingsTab() {
           <a href="https://github.com/thedigamber/digamber-wallet" target="_blank" rel="noopener noreferrer" className="block">
             <Row leading={<Glyph icon={IconCode} />} title="Source code" sub="Check that this wallet does what it says" trailing={<IconExternal size={17} className="text-ink-3" />} />
           </a>
-          {config?.version && <Row leading={<HexMark size={36} />} title="Wallet version" trailing={<Value>{config.version}</Value>} />}
+          <Row leading={<HexMark size={36} />} title="Wallet version" trailing={<Value>{WALLET_VERSION}</Value>} />
         </Group>
 
         <Group>

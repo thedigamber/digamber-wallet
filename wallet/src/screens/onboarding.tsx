@@ -4,7 +4,7 @@ import { newPhrase, normalizePhrase, phraseProblem, quizFor, suggest } from '../
 import { NETWORKS, coinIcon } from '../chain/networks';
 import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
-import { HexMark, ModeSwitch, VAULT_FALLBACK } from '../ui/brand';
+import { HexMark, AppSwitch, VAULT_FALLBACK } from '../ui/brand';
 import { IconCheck, IconEye, IconEyeOff, IconPaste } from '../ui/icons';
 import { Button, Check, Field, Notice, Page, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
@@ -65,9 +65,9 @@ export function Intro() {
     <div className="page overflow-hidden text-white">
       <SkyLayers state={state} />
       <div className="relative z-10 flex h-full flex-col pt-safe">
-        <header className="flex h-14 items-center justify-center">
+        <header className="flex h-14 items-center px-4">
           <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.6 * d, duration: 0.5 }}>
-            <ModeSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
+            <AppSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
           </motion.div>
         </header>
         <div className="flex flex-1 flex-col justify-center px-7">

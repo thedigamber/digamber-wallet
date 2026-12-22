@@ -5,6 +5,7 @@ import { Coin } from '../screens/coin';
 import { Tabs } from '../screens/home';
 import { AddToken, Manage } from '../screens/manage';
 import { CheckPhrase, ImportPhrase, Intro, NewPhrase, SetPassword } from '../screens/onboarding';
+import { Ramp } from '../screens/ramp';
 import { Receive } from '../screens/receive';
 import { Send } from '../screens/send';
 import { Addresses, ChangePassword, ShowPhrase } from '../screens/settings';
@@ -56,6 +57,8 @@ export function mainScreen(r: Route) {
       return <Send asset={r.asset} to={r.to} amount={r.amount} />;
     case 'transfer':
       return <Transfer initial={r.dir} />;
+    case 'ramp':
+      return <Ramp route={r} />;
     case 'manage':
       return <Manage />;
     case 'addToken':

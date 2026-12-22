@@ -4,6 +4,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import type { Asset } from './assets';
 import { assetKey } from './assets';
 import { SendError, type RemoteTx, type SendPlan, type TxState } from './types';
+import { apiFetch } from '../net/api';
 
 export const SYSTEM = '11111111111111111111111111111111';
 export const TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
@@ -19,7 +20,7 @@ let rpcId = 0;
 export async function solRpc<T>(method: string, params: unknown[]): Promise<T> {
   let res: Response;
   try {
-    res = await fetch('/api/sol', {
+    res = await apiFetch('/api/sol', {
       method: 'POST',
       credentials: 'omit',
       cache: 'no-store',
@@ -349,7 +350,7 @@ export async function solStatus(signature: string): Promise<TxState> {
 }
 
 export async function solHistory(address: string): Promise<RemoteTx[]> {
-  const res = await fetch(`/api/sol/history/${encodeURIComponent(address)}`, { credentials: 'omit', cache: 'no-store' });
+  const res = await apiFetch(`/api/sol/history/${encodeURIComponent(address)}`, { credentials: 'omit', cache: 'no-store' });
   if (!res.ok) return [];
   const j = (await res.json().catch(() => null)) as { txs?: RemoteTx[] } | null;
   return Array.isArray(j?.txs) ? j.txs : [];

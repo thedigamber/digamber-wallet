@@ -1,3 +1,6 @@
+import { apiFetch } from '../net/api';
+import { rememberFiat } from '../net/memo';
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -12,7 +15,7 @@ export class ApiError extends Error {
 async function call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await apiFetch(path, {
       method,
       credentials: 'same-origin',
       cache: 'no-store',
@@ -41,6 +44,7 @@ export interface WalletConfig {
   signInUrl: string;
   version: string;
   filmSong?: boolean;
+  rampRef?: string;
 }
 
 export interface Prices {
@@ -85,7 +89,11 @@ export interface VaultMove {
 
 export const api = {
   config: () => call<WalletConfig>('GET', '/api/config'),
-  prices: () => call<Prices>('GET', '/api/prices'),
+  prices: () =>
+    call<Prices>('GET', '/api/prices').then((p) => {
+      rememberFiat(p.fiat);
+      return p;
+    }),
   tokenPrices: (ids: string[]) => call<{ prices: Record<string, TokenPrice> }>('POST', '/api/prices/tokens', { ids }),
   chart: (id: string, range: ChartRange) => call<{ points: Array<[number, number]> }>('GET', `/api/prices/chart?id=${encodeURIComponent(id)}&range=${range}`),
   me: () => call<Me>('GET', '/api/me'),

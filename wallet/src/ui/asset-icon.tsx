@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { logoPath, type Asset } from '../chain/assets';
 import { netIcon, network } from '../chain/networks';
+import { rescuableLogo, rescueLogo } from '../net/logo';
 
 const HOME: Record<string, string> = { ETH: '1', BNB: '56' };
 
@@ -34,14 +35,28 @@ export function needsBadge(a: Asset): boolean {
 }
 
 export function AssetIcon({ asset, size = 42, badge = true, className = '' }: { asset: Asset; size?: number; badge?: boolean; className?: string }) {
-  const src = logoPath(asset);
+  const path = logoPath(asset);
   const [failed, setFailed] = useState<string | null>(null);
+  const [rescued, setRescued] = useState<{ from: string; to: string } | null>(null);
+  const src = path && rescued && rescued.from === path ? rescued.to : path;
   const showImg = src && failed !== src;
+  const onError = () => {
+    if (!src) return;
+    const r = src === path ? rescuableLogo(src) : null;
+    if (!r || !path) {
+      setFailed(src);
+      return;
+    }
+    rescueLogo(r.tw, r.address).then((data) => {
+      if (data) setRescued({ from: path, to: data });
+      else setFailed(src);
+    });
+  };
   const b = Math.max(14, Math.round(size * 0.4));
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>
       {showImg ? (
-        <img src={src} alt="" width={size} height={size} draggable={false} loading="lazy" decoding="async" onError={() => setFailed(src)} className="rounded-full bg-raised object-cover" style={{ width: size, height: size }} />
+        <img src={src} alt="" width={size} height={size} draggable={false} loading="lazy" decoding="async" onError={onError} className="rounded-full bg-raised object-cover" style={{ width: size, height: size }} />
       ) : (
         <Monogram text={asset.symbol} size={size} />
       )}

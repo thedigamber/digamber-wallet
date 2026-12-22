@@ -9,6 +9,7 @@ export type Route =
   | { name: 'receive'; asset?: Asset }
   | { name: 'send'; asset?: Asset; to?: string; amount?: string }
   | { name: 'transfer'; dir?: 'in' | 'out' }
+  | { name: 'ramp'; side: 'buy' | 'sell' }
   | { name: 'manage' }
   | { name: 'addToken'; net?: string }
   | { name: 'addresses' }

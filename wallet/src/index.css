@@ -376,3 +376,23 @@
   }
 }
 
+
+html.dv-win:not(.dv-cursor-off) {
+  cursor: url('/cursors/arrow.png') 5 4, default;
+  cursor: -webkit-image-set(url('/cursors/arrow.png') 1x, url('/cursors/arrow@2x.png') 2x) 5 4, default;
+}
+
+html.dv-win:not(.dv-cursor-off) :where(a[href], button, select, summary, [role='button'], [role='link'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], [role='checkbox'], [role='radio'], .cursor-pointer) {
+  cursor: url('/cursors/pointer.png') 5 4, pointer;
+  cursor: -webkit-image-set(url('/cursors/pointer.png') 1x, url('/cursors/pointer@2x.png') 2x) 5 4, pointer;
+}
+
+html.dv-win:not(.dv-cursor-off) :where(input:not([type='button'], [type='submit'], [type='reset'], [type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, [contenteditable='true'], [contenteditable=''], .cursor-text) {
+  cursor: url('/cursors/text.png') 16 16, text;
+  cursor: -webkit-image-set(url('/cursors/text.png') 1x, url('/cursors/text@2x.png') 2x) 16 16, text;
+}
+
+html.dv-win:not(.dv-cursor-off) :where(:disabled, [aria-disabled='true'], .cursor-not-allowed) {
+  cursor: url('/cursors/not-allowed.png') 5 4, not-allowed;
+  cursor: -webkit-image-set(url('/cursors/not-allowed.png') 1x, url('/cursors/not-allowed@2x.png') 2x) 5 4, not-allowed;
+}

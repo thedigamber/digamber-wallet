@@ -8,8 +8,8 @@ import { useNav, type Tab } from '../app/nav';
 import { useWallet } from '../app/store';
 import type { ActivityItem } from '../app/activity';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
-import { ModeSwitch, VAULT_FALLBACK } from '../ui/brand';
-import { IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSend, IconSliders, IconUpRight, IconVault, type Icon } from '../ui/icons';
+import { AppSwitch, VAULT_FALLBACK } from '../ui/brand';
+import { IconBuy, IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSell, IconSend, IconSliders, IconUpRight, IconVault, type Icon } from '../ui/icons';
 import { Button, Detail, Empty, IconButton, Segmented, Sheet, Skeleton, Spinner, Tag, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { Rolling } from '../ui/number';
@@ -39,8 +39,8 @@ function ChangeLine({ usd, pct, hide, money }: { usd: number | null; pct: number
 
 function SkyAction({ label, icon: I, onClick }: { label: string; icon: Icon; onClick: () => void }) {
   return (
-    <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }} transition={spring.tap} className="group flex w-[68px] flex-col items-center gap-2">
-      <span className="glass-sky inline-flex h-[54px] w-[54px] items-center justify-center rounded-full text-white transition-colors group-hover:bg-white/25">
+    <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }} transition={spring.tap} className="group flex w-[64px] flex-col items-center gap-2">
+      <span className="glass-sky inline-flex h-[52px] w-[52px] items-center justify-center rounded-full text-white transition-colors group-hover:bg-white/25">
         <I size={23} strokeWidth={2} />
       </span>
       <span className="text-[13px] font-medium text-white/90">{label}</span>
@@ -177,7 +177,7 @@ export function HomeTab() {
         <motion.div style={{ y: pull }}>
           <header className="pt-safe text-white">
             <div className="flex h-14 items-center justify-between px-4">
-              <ModeSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
+              <AppSwitch vaultUrl={config?.vaultUrl || VAULT_FALLBACK} />
               <IconButton label="Scan a QR code" icon={IconScan} kind="sky" onClick={() => setScan(true)} />
             </div>
             <motion.div style={{ opacity: heroOpacity, scale: heroScale }} className="flex flex-col items-center px-6 pb-6 pt-7">
@@ -206,11 +206,12 @@ export function HomeTab() {
               </button>
               <div className="mt-4 h-7">{h.ready && <ChangeLine usd={h.change24Usd} pct={pct} hide={hide} money={h.money} />}</div>
             </motion.div>
-            <motion.div style={{ opacity: heroOpacity }} className="flex justify-center gap-3 px-4 pb-9">
+            <motion.div style={{ opacity: heroOpacity }} className="flex justify-center gap-1 px-3 pb-9 min-[400px]:gap-2.5">
               <SkyAction label="Send" icon={IconSend} onClick={() => nav.push({ name: 'send' })} />
               <SkyAction label="Receive" icon={IconReceive} onClick={() => nav.push({ name: 'receive' })} />
+              <SkyAction label="Buy" icon={IconBuy} onClick={() => nav.push({ name: 'ramp', side: 'buy' })} />
+              <SkyAction label="Sell" icon={IconSell} onClick={() => nav.push({ name: 'ramp', side: 'sell' })} />
               <SkyAction label="Vault" icon={IconVault} onClick={() => nav.push({ name: 'transfer' })} />
-              <SkyAction label="Scan" icon={IconScan} onClick={() => setScan(true)} />
             </motion.div>
           </header>
           <section className="relative min-h-[calc(100dvh-120px)] rounded-t-[30px] bg-sheet pb-36 sheet-shadow">

@@ -3,6 +3,7 @@ import { assetKey } from './assets';
 import { mustNetwork, type UtxoNetwork } from './networks';
 import { normalizeAddress } from './uri';
 import { SendError, type RemoteTx, type SendPlan, type TxState } from './types';
+import { apiFetch } from '../net/api';
 
 export interface Utxo {
   txid: string;
@@ -14,7 +15,7 @@ export interface Utxo {
 async function utxoApi<T>(coin: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api/utxo/${coin}/${path}`, {
+    res = await apiFetch(`/api/utxo/${coin}/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       credentials: 'omit',
       cache: 'no-store',

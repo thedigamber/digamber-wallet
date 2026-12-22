@@ -8,7 +8,7 @@
 
 <a href="https://wallet.digamber.in"><img src="https://img.shields.io/badge/Live_Wallet-wallet.digamber.in-be123c?style=for-the-badge&logoColor=white" alt="Digamber Wallet Live" /></a>
 <a href="https://www.digamber.in"><img src="https://img.shields.io/badge/Digamber_Vault-www.digamber.in-c99532?style=for-the-badge&logoColor=white" alt="Digamber Vault Website" /></a>
-<a href="./SECURITY.md"><img src="https://img.shields.io/badge/Audit-125_Files_Byte_Matched-12985a?style=for-the-badge&logoColor=white" alt="125 Files Verified" /></a>
+<a href="./SECURITY.md"><img src="https://img.shields.io/badge/Audit-134_Files_Byte_Matched-12985a?style=for-the-badge&logoColor=white" alt="134 Files Verified" /></a>
 <a href="https://t.me/DigamberVault"><img src="https://img.shields.io/badge/Telegram-@DigamberVault-161b26?style=for-the-badge&logo=telegram&logoColor=26A5E4" alt="Telegram" /></a>
 <a href="https://www.youtube.com/@digambervault"><img src="https://img.shields.io/badge/YouTube-@digambervault-161b26?style=for-the-badge&logo=youtube&logoColor=FF0000" alt="YouTube" /></a>
 <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0e17?style=for-the-badge" alt="GPL-3.0-only" /></a>
@@ -41,7 +41,7 @@ npm run verify
 `npm run verify` downloads every file of the live wallet at `https://wallet.digamber.in` and compares its SHA-256 hash against your local build. When everything matches, the last line is:
 
 ```text
-All 125 files served by https://wallet.digamber.in are byte-for-byte the same as this build.
+All 134 files served by https://wallet.digamber.in are byte-for-byte the same as this build.
 ```
 
 > [!NOTE]
@@ -74,6 +74,9 @@ All 125 files served by https://wallet.digamber.in are byte-for-byte the same as
 | `wallet/` | Complete client-side wallet web app served at [wallet.digamber.in](https://wallet.digamber.in) (React, TypeScript, Vite) |
 | `scripts/verify.mjs` | Downloads live files from `wallet.digamber.in` and verifies byte-for-byte match against your local build |
 | `android/WalletKeys.kt` | Code in the Digamber Vault Android app protecting the fingerprint unlock key inside Android Keystore |
+| `android/WalletBundle.kt` | Code in the Android app that serves the wallet built into the app at `https://wallet.digamber.in` |
+| `android/WalletNet.kt` | Code in the Android app that lets the wallet reach blockchain services itself when Digamber's server does not answer |
+| `windows/wallet.rs`, `windows/webview2.rs` | The same two parts in the Digamber Vault Windows app |
 | `package-lock.json` | Pins the exact version of every npm dependency for deterministic reproducible builds |
 | `SECURITY.md` | Security reporting policy and independent audit instructions |
 
@@ -89,17 +92,24 @@ All 125 files served by https://wallet.digamber.in are byte-for-byte the same as
 | **Which derivation paths are used?** | Standard paths matching Trust Wallet, MetaMask, and Phantom: EVM `m/44'/60'/0'/0/0`, BTC `m/84'/0'/0'/0/0` (native SegWit), LTC `m/84'/2'/0'/0/0`, DOGE `m/44'/3'/0'/0/0`, TRON `m/44'/195'/0'/0/0`, Solana `m/44'/501'/0'` (plus Phantom `m/44'/501'/0'/0'` auto-scan & switch in Settings). | [`wallet/src/core/keys.ts`](wallet/src/core/keys.ts), [`wallet/src/chain/networks.ts`](wallet/src/chain/networks.ts) |
 | **How is the wallet stored?** | Password stretched with `PBKDF2-SHA256` (600,000 rounds) into an `AES-256-GCM` key. Only ciphertext is saved in IndexedDB. | [`wallet/src/core/seal.ts`](wallet/src/core/seal.ts), [`wallet/src/core/idb.ts`](wallet/src/core/idb.ts) |
 | **How are transactions signed?** | Strictly in the browser: EVM with `ethers`, BTC/LTC/DOGE with `@scure/btc-signer`, Solana with `ed25519` (`@noble/curves`), TRON with `secp256k1` (`ethers`). Only signed transactions leave the device. | [`wallet/src/chain/evm.ts`](wallet/src/chain/evm.ts), [`wallet/src/chain/utxo.ts`](wallet/src/chain/utxo.ts), [`wallet/src/chain/sol.ts`](wallet/src/chain/sol.ts), [`wallet/src/chain/tron.ts`](wallet/src/chain/tron.ts) |
-| **Where does the app send data?** | Only to its own origin (`/api/...`): `/api/rpc/<chainId>`, `/api/sol`, `/api/utxo/...`, `/api/tron/...`, `/api/prices/...`, `/api/logo/...`, and `/api/gasless/56`. Upstream providers see public addresses, not your IP. | [`wallet/src/app/api.ts`](wallet/src/app/api.ts), [`wallet/src/chain/rpc.ts`](wallet/src/chain/rpc.ts), [`wallet/src/chain/engine.ts`](wallet/src/chain/engine.ts) |
+| **Where does the app send data?** | Only to its own origin (`/api/...`): `/api/rpc/<chainId>`, `/api/sol`, `/api/utxo/...`, `/api/tron/...`, `/api/prices/...`, `/api/logo/...`, and `/api/gasless/56`. The server sees your addresses and your IP address; the services behind it see your addresses but not your IP address. In the Digamber Vault apps for Android and Windows, when Digamber's server does not answer, the wallet sends the same requests straight to the public services behind it (blockchain nodes, block explorers, coins.llama.fi and Binance for prices, Trust Wallet's public logo files, open.er-api.com for currency rates), only to a fixed list of https addresses and without cookies, so those services then also see your IP address. | [`wallet/src/app/api.ts`](wallet/src/app/api.ts), [`wallet/src/chain/rpc.ts`](wallet/src/chain/rpc.ts), [`wallet/src/net/`](wallet/src/net/), [`android/WalletNet.kt`](android/WalletNet.kt), [`windows/wallet.rs`](windows/wallet.rs) |
+| **What happens when I tap Buy or Sell?** | Buying and selling are done by Mt Pelerin, a Swiss exchange service, on its own page (`widget.mtpelerin.com`), which opens in a new tab or, in the apps, in the browser. Nothing is sent to Mt Pelerin until you tap *Continue to Mt Pelerin*. The link carries the coin and network you chose, your EVM address, a random 4-digit code and your signature of the text `MtPelerin-<code>`, which proves to Mt Pelerin that the address is yours. That signature cannot move your coins. Payment and any ID check happen on Mt Pelerin's page under its own terms. | [`wallet/src/screens/ramp.tsx`](wallet/src/screens/ramp.tsx) |
 | **Where does the token list come from?** | `wallet/public/tokens/*.json` built from Trust Wallet assets and the Uniswap default token list (custom tokens supported by contract address). | [`wallet/src/chain/assets.ts`](wallet/src/chain/assets.ts) |
 | **What happens when connecting to Digamber Vault?** | You sign a short ownership message. That signature cannot authorize transfers or move funds. | [`wallet/src/app/link.ts`](wallet/src/app/link.ts) |
 | **Who pays BNB Chain gas when linked?** | Digamber sponsors gas via NodeReal MegaFuel for Vault-linked wallets; every transaction is still signed solely on your device. | [`wallet/src/chain/evm.ts`](wallet/src/chain/evm.ts) |
-| **Can the page exfiltrate keys elsewhere?** | Server enforces `Content-Security-Policy` (`connect-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`). Check live headers with `curl -sI https://wallet.digamber.in/`. | Server CSP headers |
+| **Can the page exfiltrate keys elsewhere?** | Server enforces `Content-Security-Policy` (`connect-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`), and the same policy is written into the page itself. Check live headers with `curl -sI https://wallet.digamber.in/`. | Server CSP headers, [`wallet/vite.config.ts`](wallet/vite.config.ts) |
 
 ---
 
 ## Fingerprint Unlock in the Android App
 
 In the Digamber Vault Android app, the wallet can be unlocked with a fingerprint. The app creates a hardware-backed key inside **Android Keystore** requiring strong biometric authentication, sealing a random 32-byte unlock key. That unlock key is released **only** to pages served from `https://wallet.digamber.in` and **only** after a verified fingerprint check. Recovery phrases and private keys never cross the bridge. See [`android/WalletKeys.kt`](android/WalletKeys.kt).
+
+---
+
+## The Wallet in the Android and Windows Apps
+
+The Digamber Vault apps for Android (from version 1.7.0) and Windows (from version 1.1.0) carry this wallet built in. The files of a build of this code are inside the app and are served at `https://wallet.digamber.in` from there, so the wallet opens, keeps the same data and can send payments even when the website cannot be reached. The built-in copy changes with each app release, so it can be a version behind the website. Requests to `/api/` still go to Digamber's server first. See [`android/WalletBundle.kt`](android/WalletBundle.kt) and [`windows/webview2.rs`](windows/webview2.rs).
 
 ---
 

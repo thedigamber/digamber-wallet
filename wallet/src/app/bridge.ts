@@ -83,3 +83,42 @@ export async function fingerprintLoad(): Promise<Uint8Array | null> {
 export async function fingerprintForget(): Promise<void> {
   await ask('forget', {}, 8000);
 }
+
+let netCaps: Promise<boolean> | null = null;
+let netKnown: boolean | null = null;
+
+export function nativeNetKnown(): boolean | null {
+  return netKnown;
+}
+
+export function hasNativeNet(): Promise<boolean> {
+  if (!port()) {
+    netKnown = false;
+    return Promise.resolve(false);
+  }
+  if (!netCaps) {
+    netCaps = ask('caps', {}, 4000)
+      .then((r) => Boolean(r.ok && r.data && r.data.net === true))
+      .catch(() => false)
+      .then((v) => {
+        netKnown = v;
+        return v;
+      });
+  }
+  return netCaps;
+}
+
+export interface NativeHttpRequest {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+  timeout: number;
+  binary?: boolean;
+}
+
+export async function nativeHttp(req: NativeHttpRequest): Promise<{ status: number; body: string }> {
+  const r = await ask('http', { ...req }, req.timeout + 4000);
+  if (!r.ok || !r.data) throw new Error(r.error || 'unreachable');
+  return { status: Number(r.data.status) || 0, body: typeof r.data.body === 'string' ? r.data.body : '' };
+}

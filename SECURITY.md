@@ -21,7 +21,7 @@ npm run verify
 Expected final output:
 
 ```text
-All 125 files served by https://wallet.digamber.in are byte-for-byte the same as this build.
+All 134 files served by https://wallet.digamber.in are byte-for-byte the same as this build.
 ```
 
 You can also inspect the live Content-Security-Policy directly:
