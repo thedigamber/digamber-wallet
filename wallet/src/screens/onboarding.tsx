@@ -9,7 +9,7 @@ import { IconCheck, IconEye, IconEyeOff, IconPaste } from '../ui/icons';
 import { Button, Check, Field, Notice, Page, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { PhraseGrid, StrengthBar } from '../ui/phrase';
-import { SkyLayers } from '../ui/sky';
+import { SkyLayers, skyEdges } from '../ui/sky';
 import { skyAt } from '../ui/skymodel';
 import { readClipboard } from '../app/clipboard';
 import { Genesis, type GenesisHandle } from '../ui/genesis';
@@ -62,7 +62,7 @@ export function Intro() {
   const state = useMemo(() => skyAt(h), [h]);
   const d = first ? 1 : 0;
   return (
-    <div className="page overflow-hidden text-white">
+    <div className="page overflow-hidden text-white" {...skyEdges(state)}>
       <SkyLayers state={state} />
       <div className="relative z-10 flex h-full flex-col pt-safe">
         <header className="flex h-14 items-center px-4">

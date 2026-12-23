@@ -8,7 +8,7 @@
 
   <rect x="16" y="12" width="572" height="340" rx="20" fill="url(#cardBg)" stroke="#243047" stroke-width="1.5"/>
   <circle cx="44" cy="46" r="6" fill="#fb3d63"/>
-  <text x="60" y="51" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700">On-Device Vault &amp; Signing</text>
+  <text x="60" y="51" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700">On-Device Storage &amp; Signing</text>
   <rect x="416" y="31" width="148" height="28" rx="14" fill="#28121b" stroke="#fb3d63" stroke-opacity="0.55" stroke-width="1"/>
   <text x="490" y="49" text-anchor="middle" fill="#fda4af" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">NEVER LEAVES DEVICE</text>
   <text x="40" y="79" fill="#8f9bb3" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5">Browser Memory &amp; IndexedDB · Android Keystore Biometric</text>
@@ -48,11 +48,11 @@
     <text x="652" y="200" fill="#94a3b8" font-size="12">/api/rpc/&lt;id&gt; · /api/sol · /api/utxo/... · /api/tron/... · /api/prices/... · /api/logo/... · /api/ramp</text>
 
     <rect x="636" y="220" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
-    <text x="652" y="242" fill="#f3f5f9" font-size="13.5" font-weight="600">Gasless BNB Chain USDT Sponsor (/api/gasless/56)</text>
-    <text x="652" y="260" fill="#94a3b8" font-size="12">Connected Vault users transfer USDT via NodeReal MegaFuel; signature stays local</text>
+    <text x="652" y="242" fill="#f3f5f9" font-size="13.5" font-weight="600">Free USDT &amp; USDC Sends on BNB Chain (/api/gasless/56)</text>
+    <text x="652" y="260" fill="#94a3b8" font-size="12">Connected wallets only, up to 20 a day via NodeReal MegaFuel; signature stays local</text>
 
     <rect x="636" y="280" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
     <text x="652" y="302" fill="#f3f5f9" font-size="13.5" font-weight="600">Byte-for-Byte Deterministic Live Verification</text>
-    <text x="652" y="320" fill="#94a3b8" font-size="12">npm run verify matches all 141 live files on wallet.digamber.in SHA-256 against this source</text>
+    <text x="652" y="320" fill="#94a3b8" font-size="12">npm run verify matches all 146 live files on wallet.digamber.in SHA-256 against this source</text>
   </g>
 </svg>

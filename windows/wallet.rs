@@ -278,9 +278,10 @@ async fn send(o: Outgoing) -> Option<(u16, String)> {
     Some((status, body))
 }
 
-/// What this app can do for the wallet: reach the blockchain services, open payment pages, step aside for another app.
+/// What this app can do for the wallet: reach the blockchain services, open payment pages, step aside for another app, and
+/// colour the title bar like the page.
 fn caps() -> Value {
-    json!({ "net": true, "pay": true, "leave": true })
+    json!({ "net": true, "pay": true, "leave": true, "edges": true })
 }
 
 /// The id and the name of a message that the app itself answers, not this module.
@@ -396,7 +397,7 @@ mod tests {
     fn bridge_messages() {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let caps: Value = serde_json::from_str(&rt.block_on(bridge(r#"{"id":"a1","op":"caps"}"#)).unwrap()).unwrap();
-        assert_eq!(caps, json!({ "id": "a1", "ok": true, "data": { "net": true, "pay": true, "leave": true } }));
+        assert_eq!(caps, json!({ "id": "a1", "ok": true, "data": { "net": true, "pay": true, "leave": true, "edges": true } }));
         assert_eq!(request(r#"{"id":"a9","op":"pay","url":"https://x.example"}"#), Some(("a9".into(), "pay".into())));
         assert_eq!(request(r#"{"op":"pay"}"#), None);
         assert!(takes_links(r#"{"id":"a1","op":"caps","links":true}"#));

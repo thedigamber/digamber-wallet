@@ -138,8 +138,8 @@ export function Coin({ asset }: { asset: Asset }) {
           <p className="text-[13.5px] font-medium text-ink-3">Your balance</p>
           <div className="mt-1.5 flex items-end justify-between gap-3">
             <div className="min-w-0">
-              <p className="truncate text-[24px] font-semibold tracking-[-0.02em] tnum">{hide ? '••••••' : usd !== null ? h.money(usd) : formatAmount(raw, asset.decimals)}</p>
-              <p className="mt-0.5 truncate text-[14.5px] text-ink-3 tnum">{hide ? '••••' : `${formatAmount(raw, asset.decimals)} ${asset.symbol}`}</p>
+              <p className="truncate text-[24px] font-semibold tracking-[-0.02em] tnum">{hide ? '••••••' : usd !== null ? h.money(usd) : `${formatAmount(raw, asset.decimals)} ${asset.symbol}`}</p>
+              {(hide || usd !== null) && <p className="mt-0.5 truncate text-[14.5px] text-ink-3 tnum">{hide ? '••••' : `${formatAmount(raw, asset.decimals)} ${asset.symbol}`}</p>}
             </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2.5">

@@ -90,7 +90,7 @@ export function Apps() {
           <Button icon={IconScan} onClick={() => setPanel('scan')}>
             Scan code
           </Button>
-          <Button kind="secondary" icon={IconPaste} onClick={paste}>
+          <Button kind="secondary" icon={IconPaste} className="bg-pill!" onClick={paste}>
             Paste link
           </Button>
         </div>

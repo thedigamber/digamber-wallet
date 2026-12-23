@@ -1,5 +1,5 @@
 //! What the main window's WebView2 does beyond Tauri: it answers requests for https://wallet.digamber.in from the wallet built
-//! into the app (wallet.rs), and it reports pages of the vault that could not be loaded, so the app shows its offline page.
+//! into the app (wallet.rs), and it reports which pages opened and which could not be loaded, so the app shows its offline page.
 
 use crate::wallet;
 use url::Url;
@@ -37,10 +37,11 @@ pub fn unreachable(success: bool, status: COREWEBVIEW2_WEB_ERROR_STATUS, http_st
     .contains(&status)
 }
 
-/// Sets both up on the main window. `on_unreachable` gets the address of a page that could not be loaded.
-pub fn attach<F>(controller: ICoreWebView2Controller, env: ICoreWebView2Environment, on_unreachable: F) -> windows::core::Result<()>
+/// Sets both up on the main window. `on_page` gets the address of each page: true when it opened, false when the site was not
+/// there. A page that was only cancelled, or that the site itself refused, is not reported.
+pub fn attach<F>(controller: ICoreWebView2Controller, env: ICoreWebView2Environment, on_page: F) -> windows::core::Result<()>
 where
-    F: Fn(Url) + 'static,
+    F: Fn(Url, bool) + 'static,
 {
     unsafe {
         let core = controller.CoreWebView2()?;
@@ -87,13 +88,14 @@ where
                 if let Ok(args2) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
                     let _ = args2.HttpStatusCode(&mut http_status);
                 }
-                if !unreachable(success.as_bool(), status, http_status) {
+                let opened = success.as_bool();
+                if !opened && !unreachable(opened, status, http_status) {
                     return Ok(());
                 }
                 let mut source = PWSTR::null();
                 sender.Source(&mut source)?;
                 if let Ok(url) = Url::parse(&take_pwstr(source)) {
-                    on_unreachable(url);
+                    on_page(url, opened);
                 }
                 Ok(())
             })),

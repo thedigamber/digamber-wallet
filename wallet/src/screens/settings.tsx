@@ -11,7 +11,7 @@ import { useNav } from '../app/nav';
 import { useConnect } from '../connect/context';
 import { AUTO_LOCK_CHOICES, addressFor, useWallet, type Appearance } from '../app/store';
 import { NetBadge } from '../ui/asset-icon';
-import { HexMark, VAULT_FALLBACK } from '../ui/brand';
+import { HexMark, VAULT_FALLBACK, VaultMark } from '../ui/brand';
 import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconMove, IconPaper, IconPlus, IconTrash, IconWords, type Icon } from '../ui/icons';
 import { Button, CopyButton, Field, Group, Notice, Page, Row, Segmented, Sheet, Spinner, Toggle, useToast } from '../ui/kit';
 import { PhraseGrid, StrengthBar } from '../ui/phrase';
@@ -72,7 +72,7 @@ export function SettingsTab() {
   const currencies = h.currencies.filter((c) => c === 'USD' || CURRENCY_NAMES[c]);
   const fpOn = Boolean(stored?.box.deviceKey) && fingerprint.saved;
   const close = () => setSheet(null);
-  const appearanceLabel: Record<Appearance, string> = { system: 'Match phone', light: 'Light', dark: 'Dark' };
+  const appearanceLabel: Record<Appearance, string> = { system: 'Match device', light: 'Light', dark: 'Dark' };
 
   return (
     <div className="page bg-canvas">
@@ -125,7 +125,7 @@ export function SettingsTab() {
           <Row leading={<Glyph icon={IconMove} />} title="Move USDT" sub="Between your Vault and this wallet" chevron onClick={() => push({ name: 'transfer' })} />
           {me?.signedIn ? (
             <>
-              <Row leading={<HexMark size={36} />} title={me.name || 'Signed in'} sub={me.uid ? `Account ${me.uid}` : undefined} />
+              <Row leading={<VaultMark size={36} />} title={me.name || 'Signed in'} sub={me.uid ? `Account ${me.uid}` : undefined} />
               <Row
                 leading={<Glyph icon={IconLink} />}
                 title={linked ? 'Disconnect this wallet' : 'Connect this wallet'}
@@ -155,7 +155,7 @@ export function SettingsTab() {
             </>
           ) : (
             <a href={config?.signInUrl || config?.vaultUrl || VAULT_FALLBACK} className="block">
-              <Row leading={<HexMark size={36} />} title="Sign in to Vault" trailing={<IconExternal size={17} className="text-ink-3" />} />
+              <Row leading={<VaultMark size={36} />} title="Sign in to Vault" trailing={<IconExternal size={17} className="text-ink-3" />} />
             </a>
           )}
           <a href={config?.vaultUrl || VAULT_FALLBACK} className="block">

@@ -25,7 +25,7 @@ type Kind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'glass';
 type Size = 'lg' | 'md' | 'sm';
 
 const KIND: Record<Kind, string> = {
-  primary: 'bg-cta text-cta-ink disabled:bg-sunken disabled:text-ink-3',
+  primary: 'bg-cta text-cta-ink disabled:bg-off disabled:text-off-ink',
   secondary: 'bg-raised text-ink hover:bg-sunken disabled:opacity-45',
   ghost: 'text-ink hover:bg-raised disabled:opacity-45',
   danger: 'bg-down/10 text-down hover:bg-down/15 disabled:opacity-45',
@@ -212,7 +212,7 @@ export function HoldButton({ children, busyText, onDone, disabled, loading, clas
           fire();
         }}
         style={{ transform: `scale(${scale})` }}
-        className="relative isolate inline-flex h-[56px] w-full touch-manipulation select-none items-center justify-center gap-2 overflow-hidden rounded-full bg-cta text-[16.5px] font-semibold text-cta-ink [-webkit-touch-callout:none] disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-3"
+        className="relative isolate inline-flex h-[56px] w-full touch-manipulation select-none items-center justify-center gap-2 overflow-hidden rounded-full bg-cta text-[16.5px] font-semibold text-cta-ink [-webkit-touch-callout:none] disabled:cursor-not-allowed disabled:bg-off disabled:text-off-ink"
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-0 -z-10 w-full origin-left bg-[color-mix(in_srgb,var(--cta-ink)_22%,transparent)]" style={{ transform: `scaleX(${progress})` }} />
         <AnimatePresence initial={false} mode="wait">
@@ -561,7 +561,7 @@ export function Segmented<T extends string>({ value, onChange, options, id, clas
             }}
             className={cx('relative flex-1 rounded-full font-semibold transition-colors', small ? 'h-8 px-3 text-[13.5px]' : 'h-9 px-4 text-[14.5px]', active ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}
           >
-            {active && <motion.span layoutId={`seg-${id}`} transition={spring.ui} className="absolute inset-0 rounded-full bg-sheet shadow-[0_1px_2px_rgb(0_0_0/0.08),0_2px_8px_rgb(0_0_0/0.06)]" />}
+            {active && <motion.span layoutId={`seg-${id}`} transition={spring.ui} className="absolute inset-0 rounded-full bg-pill shadow-[0_1px_2px_rgb(0_0_0/0.08),0_2px_8px_rgb(0_0_0/0.06)]" />}
             <span className="relative">{o.label}</span>
           </button>
         );

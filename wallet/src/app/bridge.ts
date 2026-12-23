@@ -98,10 +98,11 @@ export interface NativeCaps {
   leave: boolean;
   pay: boolean;
   gpay: boolean;
+  edges: boolean;
   country: string | null;
 }
 
-const NO_CAPS: NativeCaps = { net: false, leave: false, pay: false, gpay: false, country: null };
+const NO_CAPS: NativeCaps = { net: false, leave: false, pay: false, gpay: false, edges: false, country: null };
 let capsAsked: Promise<NativeCaps> | null = null;
 let capsKnown: NativeCaps | null = null;
 
@@ -119,7 +120,7 @@ export function nativeCaps(): Promise<NativeCaps> {
       .then((r) => {
         const d = (r.ok && r.data) || {};
         const country = typeof d.country === 'string' && /^[A-Za-z]{2}$/.test(d.country) ? d.country.toUpperCase() : null;
-        return { net: d.net === true, leave: d.leave === true, pay: d.pay === true, gpay: d.gpay === true, country };
+        return { net: d.net === true, leave: d.leave === true, pay: d.pay === true, gpay: d.gpay === true, edges: d.edges === true, country };
       })
       .catch(() => NO_CAPS)
       .then((v) => {
@@ -140,6 +141,16 @@ export function hasNativeNet(): Promise<boolean> {
 
 export async function nativeLeave(): Promise<boolean> {
   return (await ask('leave', {}, 4000)).ok;
+}
+
+let edgesSaid = '';
+
+export function nativeEdges(top: string, bottom: string): void {
+  edgesSaid = top + bottom;
+  const now = edgesSaid;
+  nativeCaps().then((c) => {
+    if (c.edges && now === edgesSaid) ask('edges', { top, bottom }, 4000);
+  });
 }
 
 export interface NativePayRequest {

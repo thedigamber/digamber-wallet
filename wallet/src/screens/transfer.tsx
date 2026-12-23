@@ -11,7 +11,7 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { toB64 } from '../core/bytes';
 import { AssetIcon } from '../ui/asset-icon';
-import { HexMark, VAULT_FALLBACK } from '../ui/brand';
+import { VAULT_FALLBACK, VaultMark } from '../ui/brand';
 import { IconFlip } from '../ui/icons';
 import { Button, Detail, Field, HoldButton, Notice, Page, Sheet, Spinner } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
@@ -28,7 +28,7 @@ function Side({ label, name, amount, vault }: { label: string; name: string; amo
     <motion.div layout transition={spring.ui} className="flex items-center gap-3.5 px-4 py-4">
       {vault ? (
         <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-raised">
-          <HexMark size={26} />
+          <VaultMark size={26} />
         </span>
       ) : (
         <AssetIcon asset={VAULT_COIN} size={44} />
@@ -118,9 +118,9 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
     return (
       <Shell onBack={back}>
         <div className="rounded-[24px] bg-sheet p-5">
-          <HexMark size={42} />
+          <VaultMark size={42} />
           <h2 className="mt-4 text-[21px] font-semibold tracking-[-0.015em]">Sign in to your Vault</h2>
-          <p className="mt-1.5 text-[15px] leading-[1.55] text-ink-2">Move USDT between your Vault and this wallet on BNB Chain without fees. Sign in on this browser, then come back here.</p>
+          <p className="mt-1.5 text-[15px] leading-[1.55] text-ink-2">Move USDT between your Vault and this wallet on BNB Chain without fees. Sign in, then come back here.</p>
           <a href={config?.signInUrl || config?.vaultUrl || VAULT_FALLBACK} className="mt-6 inline-flex h-[54px] w-full items-center justify-center rounded-full bg-cta text-[16.5px] font-semibold text-cta-ink">
             Sign in to Vault
           </a>

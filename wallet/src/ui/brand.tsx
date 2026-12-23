@@ -26,6 +26,23 @@ export function HexMark({ size = 36, tone = 'gold', className = '' }: { size?: n
   );
 }
 
+export function VaultMark({ size = 36, className = '' }: { size?: number; className?: string }) {
+  const fill = `vault${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size} className={`shrink-0 ${className}`} fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={fill} x1="14" y1="8" x2="86" y2="92" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fb3d63" />
+          <stop offset="1" stopColor="#be123c" />
+        </linearGradient>
+      </defs>
+      <path d={HEX} fill={`url(#${fill})`} />
+      <path d={D} stroke="#ffffff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="51" cy="50" r="3.9" fill="#f3d58f" />
+    </svg>
+  );
+}
+
 function DotsGlyph({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -34,18 +51,6 @@ function DotsGlyph({ size = 20 }: { size?: number }) {
       <circle cx="6" cy="14" r="2.1" fill="currentColor" opacity="0.55" />
       <circle cx="14" cy="14" r="2.1" fill="currentColor" />
     </svg>
-  );
-}
-
-function WalletGlyph() {
-  return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(160deg,#3d8bfd,#1f5fd6)] text-white" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" />
-        <rect x="4" y="8" width="16" height="11" rx="2.5" />
-        <circle cx="15.5" cy="13.5" r="1.2" fill="currentColor" stroke="none" />
-      </svg>
-    </span>
   );
 }
 
@@ -101,7 +106,7 @@ export function AppSwitch({ vaultUrl, onSky = true }: { vaultUrl: string; onSky?
           haptic('tick');
           setOpen((v) => !v);
         }}
-        className={`relative inline-flex h-10 w-10 items-center justify-center rounded-full ${onSky ? 'glass-sky text-white' : 'bg-raised text-ink hover:bg-sunken'}`}
+        className={`relative inline-flex h-11 w-11 items-center justify-center rounded-full ${onSky ? 'glass-sky text-white' : 'bg-raised text-ink hover:bg-sunken'}`}
       >
         <motion.span animate={{ rotate: open ? 45 : 0 }} transition={spring.ui} className="inline-flex">
           <DotsGlyph />
@@ -132,10 +137,10 @@ export function AppSwitch({ vaultUrl, onSky = true }: { vaultUrl: string; onSky?
                   onClick={() => haptic('tick')}
                   className="flex items-center gap-3 rounded-[16px] px-3 py-2.5 outline-none transition-colors hover:bg-ink/[0.05] focus-visible:bg-ink/[0.06]"
                 >
-                  <HexMark size={36} />
+                  <VaultMark size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15.5px] font-semibold tracking-[-0.01em]">Digamber Vault</span>
-                    <span className="block text-[13px] leading-snug text-ink-3">P2P, Marketplace and your Vault balance</span>
+                    <span className="block text-[13px] leading-snug text-ink-2">Your balance, P2P, Marketplace</span>
                   </span>
                 </a>
                 <button
@@ -148,10 +153,10 @@ export function AppSwitch({ vaultUrl, onSky = true }: { vaultUrl: string; onSky?
                   onClick={() => setOpen(false)}
                   className="flex w-full items-center gap-3 rounded-[16px] px-3 py-2.5 text-left outline-none transition-colors hover:bg-ink/[0.05] focus-visible:bg-ink/[0.06]"
                 >
-                  <WalletGlyph />
+                  <HexMark size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15.5px] font-semibold tracking-[-0.01em]">Digamber Wallet</span>
-                    <span className="block text-[13px] leading-snug text-ink-3">Your keys, every coin</span>
+                    <span className="block text-[13px] leading-snug text-ink-2">Your keys, every coin</span>
                   </span>
                   <IconCheck size={19} strokeWidth={2.2} className="text-up" />
                 </button>

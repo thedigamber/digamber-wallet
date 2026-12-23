@@ -14,7 +14,7 @@ import { Button, Detail, Empty, IconButton, Segmented, Sheet, Skeleton, Spinner,
 import { haptic, spring } from '../ui/motion';
 import { Rolling } from '../ui/number';
 import { PULL_AT, usePull } from '../ui/pull';
-import { SkyLayers, setThemeColor, useLiveHour } from '../ui/sky';
+import { SkyLayers, useLiveHour } from '../ui/sky';
 import { skyAt } from '../ui/skymodel';
 import { SettingsTab } from './settings';
 import { ScanSheet } from './scan';
@@ -143,10 +143,6 @@ export function HomeTab() {
     homeSeen = true;
   }, []);
 
-  useEffect(() => {
-    setThemeColor(compact ? getComputedStyle(document.documentElement).getPropertyValue('--sheet').trim() || sky.top : sky.top);
-  }, [sky.top, compact]);
-
   useMotionValueEvent(scrollY, 'change', (v) => {
     const next = v > 210;
     if (next !== compact) setCompact(next);
@@ -158,7 +154,7 @@ export function HomeTab() {
   const openCoin = (a: Asset) => nav.push({ name: 'coin', asset: a });
 
   return (
-    <div className="page bg-sheet">
+    <div className="page bg-sheet" data-edge-top={compact ? undefined : sky.top}>
       <motion.div style={{ y: skyY }} className="absolute inset-x-0 top-0 h-[520px]">
         <SkyLayers state={sky} />
       </motion.div>
@@ -190,9 +186,11 @@ export function HomeTab() {
                 aria-label={hide ? 'Show balance' : 'Hide balance'}
                 className="group flex flex-col items-center"
               >
-                <span className="inline-flex items-center gap-1.5 text-[14.5px] font-medium text-white/80">
+                <span className="relative text-[14.5px] font-medium text-white/80">
                   Total balance
-                  {hide ? <IconEyeOff size={15} /> : <IconEye size={15} className="opacity-0 transition-opacity group-hover:opacity-100" />}
+                  <span className="absolute inset-y-0 left-full ml-1.5 flex items-center" aria-hidden="true">
+                    {hide ? <IconEyeOff size={15} /> : <IconEye size={15} className="opacity-0 transition-opacity group-hover:opacity-100" />}
+                  </span>
                 </span>
                 <span className="mt-1.5 text-[48px] font-semibold leading-none tracking-[-0.04em] [text-shadow:0_1px_24px_rgb(0_0_0/0.12)]">
                   {!h.ready ? (

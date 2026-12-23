@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion, useIsPresent } from 'motion/reac
 import { HexMark } from '../ui/brand';
 import { SheetDepthProvider, ToastProvider, useSheetDepth } from '../ui/kit';
 import { spring } from '../ui/motion';
-import { SkyLayers, useLiveHour } from '../ui/sky';
+import { SkyLayers, skyEdges, useLiveHour } from '../ui/sky';
 import { skyAt } from '../ui/skymodel';
 import { ConnectProvider } from '../connect/provider';
 import { DraftProvider } from '../screens/onboarding';
@@ -17,7 +17,7 @@ function Boot() {
   const hour = useLiveHour();
   const sky = useMemo(() => skyAt(hour), [hour]);
   return (
-    <div className="page items-center justify-center" aria-busy="true">
+    <div className="page items-center justify-center" aria-busy="true" {...skyEdges(sky)}>
       <SkyLayers state={sky} />
       <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring.soft, delay: 0.15 }} className="relative">
         <HexMark size={56} />
@@ -61,7 +61,7 @@ function Phases() {
   const [entry, setEntry] = useState({ phase, n: 0 });
   if (entry.phase !== phase) setEntry({ phase, n: entry.n + 1 });
   return (
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       <motion.div key={`${phase}:${entry.n}`} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
         <Leaving>
           {phase === 'boot' ? (

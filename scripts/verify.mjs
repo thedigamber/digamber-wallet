@@ -34,14 +34,17 @@ async function fetchBytes(url) {
 
 function referencedFiles(html) {
   const found = new Set();
-  for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
-    const value = m[1];
-    if (/^(?:[a-z]+:)?\/\//i.test(value) && !value.startsWith(base)) {
-      found.add(value);
-      continue;
+  for (const [tag, name] of html.matchAll(/<([a-z][a-z0-9-]*)\b[^>]*>/gi)) {
+    const kind = name.toLowerCase();
+    if (kind === 'a' || (kind === 'link' && /\brel="canonical"/i.test(tag))) continue;
+    for (const [, value] of tag.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
+      if (/^(?:[a-z]+:)?\/\//i.test(value) && !value.startsWith(base)) {
+        found.add(value);
+        continue;
+      }
+      const path = value.replace(base, '').replace(/^\//, '').split(/[?#]/)[0];
+      if (path) found.add(path);
     }
-    const path = value.replace(base, '').replace(/^\//, '').split(/[?#]/)[0];
-    if (path) found.add(path);
   }
   return found;
 }

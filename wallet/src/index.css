@@ -30,6 +30,9 @@
   --color-ink-3: var(--ink-3);
   --color-cta: var(--cta);
   --color-cta-ink: var(--cta-ink);
+  --color-off: var(--off);
+  --color-pill: var(--pill);
+  --color-off-ink: var(--off-ink);
   --color-up: var(--up);
   --color-down: var(--down);
   --color-warn: var(--warn);
@@ -52,6 +55,10 @@
   --ink-3: #8a91a0;
   --cta: #0a0e17;
   --cta-ink: #ffffff;
+  --off: #dfe3ea;
+  --pill: #ffffff;
+  --coin-edge: transparent;
+  --off-ink: #767e8e;
   --up: #12985a;
   --down: #d93b41;
   --warn: #b86a00;
@@ -78,6 +85,10 @@
     --ink-3: #6e7686;
     --cta: #f3f5f9;
     --cta-ink: #0a0e17;
+    --off: #1d232f;
+    --pill: #313a4b;
+    --coin-edge: rgb(255 255 255 / 0.13);
+    --off-ink: #7a8293;
     --up: #3ddc97;
     --down: #ff6b6f;
     --warn: #f5a524;
@@ -104,6 +115,10 @@
   --ink-3: #6e7686;
   --cta: #f3f5f9;
   --cta-ink: #0a0e17;
+  --off: #1d232f;
+  --pill: #313a4b;
+  --coin-edge: rgb(255 255 255 / 0.13);
+  --off-ink: #7a8293;
   --up: #3ddc97;
   --down: #ff6b6f;
   --warn: #f5a524;
@@ -172,6 +187,10 @@
     background: var(--canvas);
   }
 
+  #root:empty {
+    background: #0c1636;
+  }
+
   button {
     cursor: pointer;
   }
@@ -232,6 +251,11 @@
 
   .scroll::-webkit-scrollbar {
     display: none;
+  }
+
+  .coin-img {
+    outline: 1px solid var(--coin-edge);
+    outline-offset: -1px;
   }
 
   .glass {
@@ -376,23 +400,67 @@
   }
 }
 
-
 html.dv-win:not(.dv-cursor-off) {
-  cursor: url('/cursors/arrow.png') 5 4, default;
-  cursor: -webkit-image-set(url('/cursors/arrow.png') 1x, url('/cursors/arrow@2x.png') 2x) 5 4, default;
+  cursor: url('/cursors/tip.png') 4 3, default;
+  cursor: -webkit-image-set(url('/cursors/tip.png') 1x, url('/cursors/tip@2x.png') 2x) 4 3, default;
+}
+
+html.dv-win:not(.dv-cursor-off):active {
+  cursor: url('/cursors/tip-press.png') 4 3, default;
+  cursor: -webkit-image-set(url('/cursors/tip-press.png') 1x, url('/cursors/tip-press@2x.png') 2x) 4 3, default;
 }
 
 html.dv-win:not(.dv-cursor-off) :where(a[href], button, select, summary, [role='button'], [role='link'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], [role='checkbox'], [role='radio'], .cursor-pointer) {
-  cursor: url('/cursors/pointer.png') 5 4, pointer;
-  cursor: -webkit-image-set(url('/cursors/pointer.png') 1x, url('/cursors/pointer@2x.png') 2x) 5 4, pointer;
+  cursor: url('/cursors/link.png') 4 3, pointer;
+  cursor: -webkit-image-set(url('/cursors/link.png') 1x, url('/cursors/link@2x.png') 2x) 4 3, pointer;
 }
 
-html.dv-win:not(.dv-cursor-off) :where(input:not([type='button'], [type='submit'], [type='reset'], [type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, [contenteditable='true'], [contenteditable=''], .cursor-text) {
-  cursor: url('/cursors/text.png') 16 16, text;
-  cursor: -webkit-image-set(url('/cursors/text.png') 1x, url('/cursors/text@2x.png') 2x) 16 16, text;
+html.dv-win:not(.dv-cursor-off):active :where(a[href], button, select, summary, [role='button'], [role='link'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], [role='checkbox'], [role='radio'], .cursor-pointer) {
+  cursor: url('/cursors/link-press.png') 4 3, pointer;
+  cursor: -webkit-image-set(url('/cursors/link-press.png') 1x, url('/cursors/link-press@2x.png') 2x) 4 3, pointer;
 }
 
-html.dv-win:not(.dv-cursor-off) :where(:disabled, [aria-disabled='true'], .cursor-not-allowed) {
-  cursor: url('/cursors/not-allowed.png') 5 4, not-allowed;
-  cursor: -webkit-image-set(url('/cursors/not-allowed.png') 1x, url('/cursors/not-allowed@2x.png') 2x) 5 4, not-allowed;
+html.dv-win:not(.dv-cursor-off) :where(input:not([type='button'], [type='submit'], [type='reset'], [type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, [contenteditable='true'], [contenteditable=''], .cursor-text), html.dv-win:not(.dv-cursor-off):active :where(input:not([type='button'], [type='submit'], [type='reset'], [type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, [contenteditable='true'], [contenteditable=''], .cursor-text) {
+  cursor: url('/cursors/beam.png') 16 16, text;
+  cursor: -webkit-image-set(url('/cursors/beam.png') 1x, url('/cursors/beam@2x.png') 2x) 16 16, text;
+}
+
+html.dv-win:not(.dv-cursor-off) :where(:disabled, [aria-disabled='true'], .cursor-not-allowed), html.dv-win:not(.dv-cursor-off):active :where(:disabled, [aria-disabled='true'], .cursor-not-allowed) {
+  cursor: url('/cursors/stop.png') 4 3, not-allowed;
+  cursor: -webkit-image-set(url('/cursors/stop.png') 1x, url('/cursors/stop@2x.png') 2x) 4 3, not-allowed;
+}
+
+.dv-taps {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.dv-tap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  overflow: visible;
+}
+
+.dv-tap path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dv-tap .ring {
+  fill: none;
+  stroke: var(--dv-tap, var(--gold));
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
+
+.dv-tap .core {
+  fill: var(--dv-tap, var(--gold));
 }

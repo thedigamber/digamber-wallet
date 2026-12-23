@@ -1,7 +1,7 @@
 {
   "name": "Digamber Wallet",
   "short_name": "Wallet",
-  "description": "Your own crypto wallet, next to your Vault.",
+  "description": "Digamber Wallet: every coin, under your own keys.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

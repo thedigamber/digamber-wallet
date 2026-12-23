@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { VAULT_COIN, isNative, nativeOf, sameAsset, type Asset } from '../chain/assets';
+import { VAULT_COIN, isNative, mayGoFree, nativeOf, sameAsset, type Asset } from '../chain/assets';
 import { formatAmount, parseAmount, shortAddress, toDecimal, toNumber, trimDecimal } from '../chain/format';
 import { mustNetwork, network, txUrl } from '../chain/networks';
 import { normalizeAddress, parsePayment } from '../chain/uri';
@@ -276,7 +276,7 @@ function AmountStep({ asset, to, initial, onReview, vault }: { asset: Asset; to:
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [preview, setPreview] = useState<SendPlan | null>(null);
-  const allowGasless = Boolean(config?.gasless) && asset.net === '56';
+  const allowGasless = Boolean(config?.gasless) && mayGoFree(asset);
   const isVault = Boolean(vault?.depositAddress && normalizeAddress('56', vault.depositAddress) === to && asset.net === '56');
 
   const raw = useMemo(() => {

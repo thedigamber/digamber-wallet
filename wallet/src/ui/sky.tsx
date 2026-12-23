@@ -21,6 +21,10 @@ function withAlpha(rgb: string, a: number): string {
   return rgb.replace(')', ` / ${Math.max(0, Math.min(1, a)).toFixed(3)})`);
 }
 
+export function skyEdges(state: SkyState): { 'data-edge-top': string; 'data-edge-bottom': string } {
+  return { 'data-edge-top': state.stops[0], 'data-edge-bottom': state.stops[3] };
+}
+
 export function setThemeColor(color: string): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta && meta.content !== color) meta.content = color;
@@ -124,7 +128,7 @@ export function SkyLayers({ state, className = '', glow = true, stars = true }: 
     <div aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}>
       <div className="absolute inset-0" style={{ background: skyGradient(state) }} />
       {glow && state.glowA > 0.01 && (
-        <>
+        <div className="absolute inset-0 [mask-image:linear-gradient(180deg,transparent,#000_72px)]">
           <div
             className="absolute h-[560px] w-[560px] rounded-full"
             style={{
@@ -143,7 +147,7 @@ export function SkyLayers({ state, className = '', glow = true, stars = true }: 
               background: `radial-gradient(closest-side, ${withAlpha(state.glow, Math.min(1, state.glowA * 1.5))}, ${withAlpha(state.glow, state.glowA * 0.35)} 40%, transparent)`,
             }}
           />
-        </>
+        </div>
       )}
       {stars && state.stars > 0.01 && <Stars opacity={state.stars} />}
       <div className="grain" />

@@ -104,6 +104,12 @@ function stableOf(net: string, symbol: string): Asset {
 
 export const VAULT_COIN: Asset = stableOf('56', 'USDT');
 
+const FREE_SENDS: ReadonlySet<string> = new Set(['USDT', 'USDC'].map((symbol) => String(stableOf('56', symbol).address).toLowerCase()));
+
+export function mayGoFree(asset: Asset): boolean {
+  return asset.net === '56' && asset.address !== null && FREE_SENDS.has(asset.address.toLowerCase());
+}
+
 const DEFAULT_KEYS = [
   'btc:native',
   '1:native',

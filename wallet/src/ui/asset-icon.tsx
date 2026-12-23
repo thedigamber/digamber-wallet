@@ -31,7 +31,7 @@ export function CompanyMark({ name, size = 40 }: { name: string; size?: number }
 }
 
 export function NetBadge({ net, size = 16, className = '' }: { net: string; size?: number; className?: string }) {
-  return <img src={netIcon(net)} alt="" width={size} height={size} draggable={false} className={`rounded-full ring-2 ring-sheet ${className}`} />;
+  return <img src={netIcon(net)} alt="" width={size} height={size} draggable={false} className={`coin-img rounded-full ring-2 ring-sheet ${className}`} />;
 }
 
 export function needsBadge(a: Asset): boolean {
@@ -64,7 +64,7 @@ export function AssetIcon({ asset, size = 42, badge = true, className = '' }: { 
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>
       {showImg ? (
-        <img src={src} alt="" width={size} height={size} draggable={false} loading="lazy" decoding="async" onError={onError} className="rounded-full bg-raised object-cover" style={{ width: size, height: size }} />
+        <img src={src} alt="" width={size} height={size} draggable={false} loading="lazy" decoding="async" onError={onError} className="coin-img rounded-full bg-raised object-cover" style={{ width: size, height: size }} />
       ) : (
         <Monogram text={asset.symbol} size={size} />
       )}

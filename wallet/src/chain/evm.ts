@@ -1,6 +1,6 @@
 import { HDNodeWallet, Interface, Transaction, getAddress, isAddress, toQuantity, type JsonRpcProvider, type TransactionRequest } from 'ethers';
 import type { Asset } from './assets';
-import { assetKey } from './assets';
+import { assetKey, mayGoFree } from './assets';
 import { evmNetwork, type EvmNetwork } from './networks';
 import { gaslessProvider, provider } from './rpc';
 import { SendError, type FeeQuote, type SendPlan } from './types';
@@ -23,6 +23,8 @@ export const erc20 = new Interface([
   'function name() view returns (string)',
   'function transfer(address to, uint256 amount) returns (bool)',
 ]);
+
+const FREE_GAS_CAP = 100_000n;
 
 export interface EvmData {
   request: TransactionRequest;
@@ -187,7 +189,7 @@ export async function evmPlan(opts: { asset: Asset; from: string; to: string; am
   const base = baseRequest(asset, n.chainId, from, to, amount);
   const [gasLimit, nativeBalance] = await Promise.all([estimateGas(asset, n.chainId, base, to), p.getBalance(from)]);
 
-  if (n.chainId === 56 && opts.allowGasless && asset.address) {
+  if (opts.allowGasless && mayGoFree(asset) && gasLimit <= FREE_GAS_CAP) {
     const sponsor = await sponsorFor(base, gasLimit);
     if (sponsor) {
       const nonce = await gaslessProvider(56).getTransactionCount(from, 'pending');

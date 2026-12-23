@@ -7,7 +7,7 @@ import { HexMark, AppSwitch, VAULT_FALLBACK } from '../ui/brand';
 import { IconFingerprint } from '../ui/icons';
 import { Button, Notice, Sheet, Spinner, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
-import { SkyLayers, setThemeColor, useLiveHour } from '../ui/sky';
+import { SkyLayers, skyEdges, useLiveHour } from '../ui/sky';
 import { skyAt } from '../ui/skymodel';
 
 function greeting(h: number): string {
@@ -35,10 +35,6 @@ export function Unlock() {
   const tried = useRef(false);
   const pwId = useId();
   const canFingerprint = fingerprint.available && fingerprint.saved && Boolean(stored?.box.deviceKey);
-
-  useEffect(() => {
-    setThemeColor(sky.top);
-  }, [sky.top]);
 
   useEffect(() => {
     if (!waitUntil) return;
@@ -91,7 +87,7 @@ export function Unlock() {
   };
 
   return (
-    <div className="page overflow-hidden text-white">
+    <div className="page overflow-hidden text-white" {...skyEdges(sky)}>
       <SkyLayers state={sky} />
       <div className="relative z-10 flex h-full flex-col pt-safe">
         <header className="flex h-14 items-center px-4">
