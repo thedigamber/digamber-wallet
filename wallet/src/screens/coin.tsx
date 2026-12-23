@@ -10,10 +10,11 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { PriceChart, type Point } from '../ui/chart';
-import { IconExternal, IconMove, IconReceive, IconSend } from '../ui/icons';
+import { IconBuy, IconExternal, IconMove, IconReceive, IconSend } from '../ui/icons';
 import { Button, CopyButton, Detail, Page, Segmented, Skeleton, Tag, cx } from '../ui/kit';
 import { spring } from '../ui/motion';
 import { Rolling } from '../ui/number';
+import { useCanBuy } from './buy';
 import { ActivityRow, ItemSheet } from './home';
 
 const chartCache = new Map<string, { at: number; points: Point[] }>();
@@ -75,6 +76,7 @@ export function Coin({ asset }: { asset: Asset }) {
   const items = useMemo(() => h.activity.filter((i) => i.asset === k), [h.activity, k]);
   const mine = addressOf(asset.net);
   const hide = prefs.hideBalance;
+  const canBuy = useCanBuy(asset, h.ready && raw === 0n);
 
   const first = points && points.length > 1 ? points[0][1] : null;
   const shown = scrub ? scrub[1] : price;
@@ -141,9 +143,15 @@ export function Coin({ asset }: { asset: Asset }) {
             </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <Button size="md" icon={IconSend} onClick={() => nav.push({ name: 'send', asset })}>
-              Send
-            </Button>
+            {canBuy ? (
+              <Button size="md" icon={IconBuy} onClick={() => nav.push({ name: 'buy', coin: asset })}>
+                Buy
+              </Button>
+            ) : (
+              <Button size="md" icon={IconSend} onClick={() => nav.push({ name: 'send', asset })}>
+                Send
+              </Button>
+            )}
             <Button size="md" kind="secondary" icon={IconReceive} className="bg-sheet" onClick={() => nav.push({ name: 'receive', asset })}>
               Receive
             </Button>

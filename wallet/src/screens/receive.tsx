@@ -6,65 +6,29 @@ import { copyText } from '../app/clipboard';
 import { useHoldings } from '../app/holdings';
 import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
-import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
-import { IconCopy, IconSearch, IconShare } from '../ui/icons';
-import { Button, Notice, Page, Tag, useToast } from '../ui/kit';
+import { AssetIcon, NetBadge } from '../ui/asset-icon';
+import { CoinRow, CoinSearch, ListTitle, coinMatches } from '../ui/coin-row';
+import { IconCopy, IconShare } from '../ui/icons';
+import { Button, Notice, Page, useToast } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { Qr } from '../ui/qr';
-
-function matches(a: Asset, q: string): boolean {
-  const t = q.trim().toLowerCase();
-  if (!t) return true;
-  return a.symbol.toLowerCase().includes(t) || a.name.toLowerCase().includes(t) || (network(a.net)?.name.toLowerCase().includes(t) ?? false);
-}
-
-function PickRow({ a, i, onPick }: { a: Asset; i: number; onPick: (a: Asset) => void }) {
-  const n = network(a.net);
-  return (
-    <motion.button
-      type="button"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ ...spring.soft, delay: Math.min(i, 14) * 0.02 }}
-      whileTap={{ scale: 0.985 }}
-      onClick={() => onPick(a)}
-      className="flex w-full items-center gap-3.5 px-5 py-3 text-left active:bg-raised"
-    >
-      <AssetIcon asset={a} size={40} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-[16px] font-semibold">{a.symbol}</span>
-          {n && needsBadge(a) && <Tag>{n.name}</Tag>}
-        </span>
-        <span className="block truncate text-[13.5px] text-ink-3">{a.address ? a.name : n?.name}</span>
-      </span>
-    </motion.button>
-  );
-}
 
 function PickList({ onPick }: { onPick: (a: Asset) => void }) {
   const h = useHoldings();
   const [q, setQ] = useState('');
-  const mine = h.holdings.map((x) => x.asset).filter((a) => matches(a, q));
+  const mine = h.holdings.map((x) => x.asset).filter((a) => coinMatches(a, q));
   const keys = new Set(h.holdings.map((x) => x.key));
-  const rest = allNatives()
-    .filter((a) => !keys.has(assetKey(a)))
-    .filter((a) => matches(a, q));
+  const rest = allNatives().filter((a) => !keys.has(assetKey(a)) && coinMatches(a, q));
   return (
     <>
-      <div className="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 bg-sheet px-5 pb-2 pt-1">
-        <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-raised px-4">
-          <IconSearch size={19} className="text-ink-3" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search coins and networks" aria-label="Search coins and networks" className="h-full flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-3" />
-        </label>
-      </div>
-      {mine.length > 0 && <h2 className="px-5 pb-1 pt-3 text-[13.5px] font-medium text-ink-3">Your coins</h2>}
+      <CoinSearch value={q} onChange={setQ} />
+      {mine.length > 0 && <ListTitle>Your coins</ListTitle>}
       {mine.map((a, i) => (
-        <PickRow key={assetKey(a)} a={a} i={i} onPick={onPick} />
+        <CoinRow key={assetKey(a)} asset={a} i={i} onPick={onPick} />
       ))}
-      {rest.length > 0 && <h2 className="px-5 pb-1 pt-5 text-[13.5px] font-medium text-ink-3">More networks</h2>}
+      {rest.length > 0 && <ListTitle>More networks</ListTitle>}
       {rest.map((a, i) => (
-        <PickRow key={assetKey(a)} a={a} i={i + mine.length} onPick={onPick} />
+        <CoinRow key={assetKey(a)} asset={a} i={i + mine.length} onPick={onPick} />
       ))}
     </>
   );

@@ -1,8 +1,9 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { olderEngines } from './older-engines';
 
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://rpc.walletconnect.org https://verify.walletconnect.org wss://relay.walletconnect.org; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
 
 function pagePolicy(): Plugin {
   return {
@@ -14,6 +15,7 @@ function pagePolicy(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), pagePolicy()],
+  css: { postcss: { plugins: [olderEngines()] } },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -26,6 +28,7 @@ export default defineConfig({
         assetFileNames: 'assets/[name]-[hash].[ext]',
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(@walletconnect|@msgpack|blakejs|es-toolkit|pino|quick-format-unescaped|thread-stream|uint8arrays|multiformats|unstorage|idb-keyval|destr|events|detect-browser|cross-fetch|ws|lru-cache)\//.test(id)) return 'apps';
           if (/node_modules\/(ethers|@adraffy)\//.test(id)) return 'chain';
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
           if (/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//.test(id)) return 'motion';

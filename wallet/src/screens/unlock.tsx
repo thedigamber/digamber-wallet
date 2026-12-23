@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { WrongPasswordError } from '../core/seal';
 import { useWallet } from '../app/store';
+import { onLink, peekLink } from '../connect/link';
 import { HexMark, AppSwitch, VAULT_FALLBACK } from '../ui/brand';
 import { IconFingerprint } from '../ui/icons';
 import { Button, Notice, Sheet, Spinner, cx } from '../ui/kit';
@@ -30,6 +31,7 @@ export function Unlock() {
   const [forgot, setForgot] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [fpBusy, setFpBusy] = useState(false);
+  const waiting = useSyncExternalStore(onLink, peekLink) !== null;
   const tried = useRef(false);
   const pwId = useId();
   const canFingerprint = fingerprint.available && fingerprint.saved && Boolean(stored?.box.deviceKey);
@@ -104,7 +106,7 @@ export function Unlock() {
             {greeting(hour)}
           </motion.h1>
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.18 }} className="mt-1.5 text-[15.5px] text-white/75">
-            Enter your password to open the wallet.
+            {waiting ? 'Open the wallet to go on with the app.' : 'Enter your password to open the wallet.'}
           </motion.p>
           <form
             className="mt-8 w-full max-w-[340px]"

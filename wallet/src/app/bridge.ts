@@ -15,6 +15,11 @@ type Reply = { id: string; ok: boolean; data?: Record<string, unknown>; error?: 
 
 const waiting = new Map<string, { resolve: (r: Reply) => void; timer: number }>();
 let listening = false;
+let linkTaker: ((url: string) => void) | null = null;
+
+export function takeNativeLinks(fn: (url: string) => void): void {
+  linkTaker = fn;
+}
 
 function port(): NativePort | null {
   return typeof window !== 'undefined' && window.dvKeys && typeof window.dvKeys.postMessage === 'function' ? window.dvKeys : null;
@@ -24,10 +29,14 @@ function listen(p: NativePort) {
   if (listening) return;
   listening = true;
   p.addEventListener('message', (event: MessageEvent) => {
-    let reply: Reply | null = null;
+    let reply: (Reply & { event?: unknown; url?: unknown }) | null = null;
     try {
       reply = JSON.parse(String(event.data)) as Reply;
     } catch {
+      return;
+    }
+    if (reply && reply.event === 'link' && typeof reply.url === 'string') {
+      linkTaker?.(reply.url);
       return;
     }
     const entry = reply && waiting.get(reply.id);
@@ -84,28 +93,66 @@ export async function fingerprintForget(): Promise<void> {
   await ask('forget', {}, 8000);
 }
 
-let netCaps: Promise<boolean> | null = null;
-let netKnown: boolean | null = null;
-
-export function nativeNetKnown(): boolean | null {
-  return netKnown;
+export interface NativeCaps {
+  net: boolean;
+  leave: boolean;
+  pay: boolean;
+  gpay: boolean;
+  country: string | null;
 }
 
-export function hasNativeNet(): Promise<boolean> {
+const NO_CAPS: NativeCaps = { net: false, leave: false, pay: false, gpay: false, country: null };
+let capsAsked: Promise<NativeCaps> | null = null;
+let capsKnown: NativeCaps | null = null;
+
+export function nativeCapsNow(): NativeCaps | null {
+  return capsKnown;
+}
+
+export function nativeCaps(): Promise<NativeCaps> {
   if (!port()) {
-    netKnown = false;
-    return Promise.resolve(false);
+    capsKnown = NO_CAPS;
+    return Promise.resolve(NO_CAPS);
   }
-  if (!netCaps) {
-    netCaps = ask('caps', {}, 4000)
-      .then((r) => Boolean(r.ok && r.data && r.data.net === true))
-      .catch(() => false)
+  if (!capsAsked) {
+    capsAsked = ask('caps', { links: linkTaker !== null }, 4000)
+      .then((r) => {
+        const d = (r.ok && r.data) || {};
+        const country = typeof d.country === 'string' && /^[A-Za-z]{2}$/.test(d.country) ? d.country.toUpperCase() : null;
+        return { net: d.net === true, leave: d.leave === true, pay: d.pay === true, gpay: d.gpay === true, country };
+      })
+      .catch(() => NO_CAPS)
       .then((v) => {
-        netKnown = v;
+        capsKnown = v;
         return v;
       });
   }
-  return netCaps;
+  return capsAsked;
+}
+
+export function nativeNetKnown(): boolean | null {
+  return capsKnown ? capsKnown.net : null;
+}
+
+export function hasNativeNet(): Promise<boolean> {
+  return nativeCaps().then((c) => c.net);
+}
+
+export async function nativeLeave(): Promise<boolean> {
+  return (await ask('leave', {}, 4000)).ok;
+}
+
+export interface NativePayRequest {
+  url: string;
+  name: string;
+  address: string;
+  done: string;
+  fill: { hosts: string[]; css: string; at: string } | null;
+}
+
+export async function nativePay(req: NativePayRequest): Promise<{ opened: boolean; back: string | null }> {
+  const r = await ask('pay', { ...req }, 12 * 3600_000);
+  return { opened: r.ok, back: r.ok && typeof r.data?.back === 'string' ? r.data.back : null };
 }
 
 export interface NativeHttpRequest {

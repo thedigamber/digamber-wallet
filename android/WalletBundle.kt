@@ -116,7 +116,7 @@ class WalletBundle(private val assets: AssetManager) {
         const val ROOT = "wallet"
         const val INDEX = "index.html"
         const val CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; " +
-            "connect-src 'self'; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; " +
+            "connect-src 'self' https://rpc.walletconnect.org https://verify.walletconnect.org wss://relay.walletconnect.org; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; " +
             "frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
         const val PERMISSIONS = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
     }

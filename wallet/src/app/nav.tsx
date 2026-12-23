@@ -3,6 +3,8 @@ import type { Asset } from '../chain/assets';
 
 export type Tab = 'home' | 'activity' | 'settings';
 
+export type Paper = 'walletconnect' | 'libraries' | 'fonts-and-icons';
+
 export type Route =
   | { name: 'tabs' }
   | { name: 'coin'; asset: Asset }
@@ -10,9 +12,14 @@ export type Route =
   | { name: 'send'; asset?: Asset; to?: string; amount?: string }
   | { name: 'transfer'; dir?: 'in' | 'out' }
   | { name: 'ramp'; side: 'buy' | 'sell' }
+  | { name: 'buy'; coin: Asset }
+  | { name: 'sell'; coin: Asset }
   | { name: 'manage' }
   | { name: 'addToken'; net?: string }
   | { name: 'addresses' }
+  | { name: 'apps' }
+  | { name: 'licenses' }
+  | { name: 'license'; paper: Paper }
   | { name: 'showPhrase' }
   | { name: 'password' }
   | { name: 'item'; id: string }

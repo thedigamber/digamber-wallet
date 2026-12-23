@@ -311,7 +311,7 @@ export function Page({
       </div>
       {footer && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10">
-          <div className={cx('h-8 bg-gradient-to-t to-transparent', surface === 'sheet' ? 'from-sheet' : 'from-canvas')} />
+          <div className={cx('h-8 bg-linear-to-t to-transparent', surface === 'sheet' ? 'from-sheet' : 'from-canvas')} />
           <div className={cx('pointer-events-auto px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-1', surface === 'sheet' ? 'bg-sheet' : 'bg-canvas')}>{footer}</div>
         </div>
       )}
@@ -347,11 +347,13 @@ export function Detail({ label, children, className = '' }: { label: string; chi
   );
 }
 
+const LINK_LINES = '[&>a]:relative [&>a+*]:before:absolute [&>a+*]:before:left-4 [&>a+*]:before:right-0 [&>a+*]:before:top-0 [&>a+*]:before:h-px [&>a+*]:before:bg-line [&>*+a]:before:absolute [&>*+a]:before:left-4 [&>*+a]:before:right-0 [&>*+a]:before:top-0 [&>*+a]:before:h-px [&>*+a]:before:bg-line';
+
 export function Group({ title, children, className = '', note }: { title?: string; children: React.ReactNode; className?: string; note?: React.ReactNode }) {
   return (
     <section className={cx('mx-4 mt-7', className)}>
       {title && <h2 className="px-2 pb-2 text-[13.5px] font-medium text-ink-3">{title}</h2>}
-      <div className="overflow-hidden rounded-[22px] bg-sheet">{children}</div>
+      <div className={cx('overflow-hidden rounded-[22px] bg-sheet', LINK_LINES)}>{children}</div>
       {note && <p className="px-2 pt-2 text-[13px] leading-[1.5] text-ink-3">{note}</p>}
     </section>
   );
@@ -515,7 +517,7 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
         haptic('tick');
         onChange(!on);
       }}
-      className={cx('relative inline-flex h-[30px] w-[50px] shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-40', on ? 'bg-up' : 'bg-line-strong')}
+      className={cx('relative inline-flex h-[30px] w-[50px] shrink-0 items-center rounded-full align-middle transition-colors duration-200 disabled:opacity-40', on ? 'bg-up' : 'bg-line-strong')}
     >
       <span className={cx('knob-slide absolute h-[26px] w-[26px]', on ? 'translate-x-[22px]' : 'translate-x-[2px]')}>
         <span key={flips} className={cx('block h-full w-full rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/0.2)]', flips > 0 && 'knob-squash')} />
@@ -710,7 +712,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     if (timer.current) window.clearTimeout(timer.current);
     if (tone === 'error') haptic('error');
     setMsg((m) => ({ text, n: (m?.n || 0) + 1, tone }));
-    timer.current = window.setTimeout(() => setMsg(null), 2600);
+    timer.current = window.setTimeout(() => setMsg(null), 2600 + Math.max(0, text.length - 44) * 55);
   }, []);
   return (
     <ToastCtx.Provider value={{ show }}>
@@ -725,11 +727,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -18, scale: 0.96 }}
                 transition={spring.bouncy}
-                className="inline-flex max-w-full items-center gap-2 rounded-full bg-[#0b0e15] px-4 py-2.5 text-[14.5px] font-medium text-white shadow-[0_12px_32px_-8px_rgb(0_0_0/0.5)]"
+                className="inline-flex max-w-full items-center gap-2 rounded-[22px] bg-[#0b0e15] px-4 py-2.5 text-[14.5px] font-medium leading-[1.4] text-white shadow-[0_12px_32px_-8px_rgb(0_0_0/0.5)]"
               >
-                {msg.tone === 'success' && <IconCheck size={17} strokeWidth={2.6} className="text-[#3ddc97]" />}
-                {msg.tone === 'error' && <IconWarn size={17} className="text-[#ff6b6f]" />}
-                <span className="truncate">{msg.text}</span>
+                {msg.tone === 'success' && <IconCheck size={17} strokeWidth={2.6} className="shrink-0 text-[#3ddc97]" />}
+                {msg.tone === 'error' && <IconWarn size={17} className="shrink-0 text-[#ff6b6f]" />}
+                <span className="line-clamp-4 min-w-0">{msg.text}</span>
               </motion.span>
             )}
           </AnimatePresence>

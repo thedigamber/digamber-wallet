@@ -5,6 +5,8 @@ import { nativeOf, sameAsset, type Asset } from '../chain/assets';
 import { parsePayment } from '../chain/uri';
 import { useHoldings } from '../app/holdings';
 import { useNav } from '../app/nav';
+import { useConnect } from '../connect/context';
+import { pairingUri } from '../connect/link';
 import { Button, Notice, Sheet, Spinner, useToast } from '../ui/kit';
 import { haptic } from '../ui/motion';
 
@@ -17,6 +19,7 @@ export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: (
   const [hit, setHit] = useState(false);
   const nav = useNav();
   const h = useHoldings();
+  const { connector } = useConnect();
   const toast = useToast();
 
   const handle = (text: string) => {
@@ -28,9 +31,14 @@ export function ScanSheet({ open, onClose, onText }: { open: boolean; onClose: (
         onText(text);
         return;
       }
+      if (pairingUri(text)) {
+        onClose();
+        connector.pair(text, false).catch(() => undefined);
+        return;
+      }
       const req = parsePayment(text);
       if (!req) {
-        toast.show('This code is not a wallet address.', 'error');
+        toast.show('This code is not a wallet address or an app connection.', 'error');
         return;
       }
       onClose();

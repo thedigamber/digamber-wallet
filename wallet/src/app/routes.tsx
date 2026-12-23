@@ -1,12 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { spring } from '../ui/motion';
+import { Apps } from '../screens/apps';
+import { Buy, BuyCoinPage } from '../screens/buy';
 import { Coin } from '../screens/coin';
 import { Tabs } from '../screens/home';
 import { AddToken, Manage } from '../screens/manage';
 import { CheckPhrase, ImportPhrase, Intro, NewPhrase, SetPassword } from '../screens/onboarding';
-import { Ramp } from '../screens/ramp';
+import { License, Licenses } from '../screens/licenses';
 import { Receive } from '../screens/receive';
+import { Sell, SellCoinPage } from '../screens/sell';
 import { Send } from '../screens/send';
 import { Addresses, ChangePassword, ShowPhrase } from '../screens/settings';
 import { Transfer } from '../screens/transfer';
@@ -58,13 +61,23 @@ export function mainScreen(r: Route) {
     case 'transfer':
       return <Transfer initial={r.dir} />;
     case 'ramp':
-      return <Ramp route={r} />;
+      return r.side === 'buy' ? <Buy /> : <Sell />;
+    case 'buy':
+      return <BuyCoinPage coin={r.coin} />;
+    case 'sell':
+      return <SellCoinPage coin={r.coin} />;
     case 'manage':
       return <Manage />;
     case 'addToken':
       return <AddToken net={r.net} />;
     case 'addresses':
       return <Addresses />;
+    case 'licenses':
+      return <Licenses />;
+    case 'license':
+      return <License paper={r.paper} />;
+    case 'apps':
+      return <Apps />;
     case 'showPhrase':
       return <ShowPhrase />;
     case 'password':

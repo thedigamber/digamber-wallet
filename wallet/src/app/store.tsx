@@ -37,7 +37,6 @@ export interface Prefs {
   hideBalance: boolean;
   solPath: SolPath;
   solChecked?: boolean;
-  country?: string;
 }
 
 export interface Session {

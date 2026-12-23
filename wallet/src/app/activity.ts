@@ -1,7 +1,7 @@
 import { idbGet, idbSet } from '../core/idb';
 import { assetKey, logoPath, type Asset } from '../chain/assets';
 
-export type ActivityKind = 'sent' | 'received' | 'toVault' | 'fromVault';
+export type ActivityKind = 'sent' | 'received' | 'toVault' | 'fromVault' | 'app';
 export type ActivityStatus = 'pending' | 'done' | 'failed';
 
 export interface ActivityItem {
@@ -20,6 +20,7 @@ export interface ActivityItem {
   gasless: boolean;
   fee?: string | null;
   remote?: boolean;
+  app?: string;
 }
 
 interface LegacyItem extends Partial<ActivityItem> {
@@ -53,6 +54,7 @@ function upgrade(raw: LegacyItem): ActivityItem | null {
     at: raw.at ?? 0,
     gasless: Boolean(raw.gasless),
     fee: raw.fee ?? null,
+    ...(raw.app ? { app: raw.app } : {}),
   };
 }
 

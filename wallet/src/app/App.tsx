@@ -5,6 +5,7 @@ import { SheetDepthProvider, ToastProvider, useSheetDepth } from '../ui/kit';
 import { spring } from '../ui/motion';
 import { SkyLayers, useLiveHour } from '../ui/sky';
 import { skyAt } from '../ui/skymodel';
+import { ConnectProvider } from '../connect/provider';
 import { DraftProvider } from '../screens/onboarding';
 import { Unlock } from '../screens/unlock';
 import { HoldingsProvider } from './holdings-provider';
@@ -76,7 +77,9 @@ function Phases() {
           ) : (
             <HoldingsProvider>
               <NavProvider root={{ name: 'tabs' }}>
-                <Stack render={mainScreen} />
+                <ConnectProvider>
+                  <Stack render={mainScreen} />
+                </ConnectProvider>
               </NavProvider>
             </HoldingsProvider>
           )}

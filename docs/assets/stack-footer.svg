@@ -30,25 +30,28 @@
   </g>
 
   <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="600">
-    <rect x="40" y="110" width="140" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
-    <text x="110" y="130" text-anchor="middle" fill="#4ade80">@noble/hashes</text>
+    <rect x="40" y="110" width="126" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="103" y="130" text-anchor="middle" fill="#4ade80">@noble/hashes</text>
 
-    <rect x="192" y="110" width="132" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
-    <text x="258" y="130" text-anchor="middle" fill="#60a5fa">@scure/base</text>
+    <rect x="178" y="110" width="116" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="236" y="130" text-anchor="middle" fill="#60a5fa">@scure/base</text>
 
-    <rect x="336" y="110" width="138" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
-    <text x="405" y="130" text-anchor="middle" fill="#cbd5e1">IndexedDB AES</text>
+    <rect x="306" y="110" width="126" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="369" y="130" text-anchor="middle" fill="#cbd5e1">IndexedDB AES</text>
 
-    <rect x="486" y="110" width="166" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
-    <text x="569" y="130" text-anchor="middle" fill="#34d399">Kotlin Keystore</text>
+    <rect x="444" y="110" width="140" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="514" y="130" text-anchor="middle" fill="#34d399">Kotlin Keystore</text>
 
-    <rect x="664" y="110" width="174" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
-    <text x="751" y="130" text-anchor="middle" fill="#f3d58f">NodeReal MegaFuel</text>
+    <rect x="596" y="110" width="150" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="671" y="130" text-anchor="middle" fill="#f3d58f">NodeReal MegaFuel</text>
 
-    <rect x="850" y="110" width="144" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
-    <text x="922" y="130" text-anchor="middle" fill="#f87171">jsQR · qrcode</text>
+    <rect x="758" y="110" width="132" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="824" y="130" text-anchor="middle" fill="#38bdf8">WalletConnect</text>
 
-    <rect x="1006" y="110" width="154" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
-    <text x="1083" y="130" text-anchor="middle" fill="#a7f3d0">GPL-3.0-only</text>
+    <rect x="902" y="110" width="124" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="964" y="130" text-anchor="middle" fill="#f87171">jsQR · qrcode</text>
+
+    <rect x="1038" y="110" width="122" height="32" rx="8" fill="#131b2c" stroke="#283652"/>
+    <text x="1099" y="130" text-anchor="middle" fill="#a7f3d0">GPL-3.0-only</text>
   </g>
 </svg>

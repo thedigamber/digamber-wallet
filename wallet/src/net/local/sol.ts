@@ -12,6 +12,7 @@ const METHODS = new Set([
   'getMinimumBalanceForRentExemption',
   'getFeeForMessage',
   'getSignatureStatuses',
+  'simulateTransaction',
   'sendTransaction',
 ]);
 
@@ -51,10 +52,10 @@ function checkParams(method: string, params: unknown): string | null {
   if (JSON.stringify(params).length > MAX_PARAMS_CHARS) return 'Params too large';
   const p0 = params[0];
   if (['getBalance', 'getAccountInfo', 'getTokenAccountsByOwner'].includes(method) && !ADDRESS.test(String(p0 || ''))) return 'Invalid address';
-  if (method === 'getMultipleAccounts' && (!Array.isArray(p0) || p0.length > 20 || !p0.every((a) => ADDRESS.test(String(a))))) return 'Invalid address';
+  if (method === 'getMultipleAccounts' && (!Array.isArray(p0) || p0.length > 64 || !p0.every((a) => ADDRESS.test(String(a))))) return 'Invalid address';
   if (method === 'getSignatureStatuses' && (!Array.isArray(p0) || p0.length > 20 || !p0.every((s) => SIGNATURE.test(String(s))))) return 'Invalid signature';
   if (method === 'getRecentPrioritizationFees' && params.length && (!Array.isArray(p0) || p0.length > 64 || !p0.every((a) => ADDRESS.test(String(a))))) return 'Invalid address';
-  if (method === 'sendTransaction' && (typeof p0 !== 'string' || p0.length > 1700 || !/^[A-Za-z0-9+/]+=*$/.test(p0))) return 'Invalid transaction';
+  if ((method === 'sendTransaction' || method === 'simulateTransaction') && (typeof p0 !== 'string' || p0.length > 1700 || !/^[A-Za-z0-9+/]+=*$/.test(p0))) return 'Invalid transaction';
   if (method === 'getTokenAccountsByOwner') {
     const f = obj(params[1]);
     if (!(ADDRESS.test(String(f.programId || '')) || ADDRESS.test(String(f.mint || '')))) return 'Invalid filter';

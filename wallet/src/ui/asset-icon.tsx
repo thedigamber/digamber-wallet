@@ -22,6 +22,14 @@ export function Monogram({ text, size }: { text: string; size: number }) {
   );
 }
 
+export function CompanyMark({ name, size = 40 }: { name: string; size?: number }) {
+  return (
+    <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-[13px] bg-raised font-semibold text-ink" style={{ width: size, height: size, fontSize: Math.round(size * 0.44) }}>
+      {name.charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 export function NetBadge({ net, size = 16, className = '' }: { net: string; size?: number; className?: string }) {
   return <img src={netIcon(net)} alt="" width={size} height={size} draggable={false} className={`rounded-full ring-2 ring-sheet ${className}`} />;
 }

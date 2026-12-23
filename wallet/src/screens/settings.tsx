@@ -8,10 +8,11 @@ import { copyText } from '../app/clipboard';
 import { useHoldings } from '../app/holdings';
 import { isLinked, linkWallet } from '../app/link';
 import { useNav } from '../app/nav';
+import { useConnect } from '../connect/context';
 import { AUTO_LOCK_CHOICES, addressFor, useWallet, type Appearance } from '../app/store';
 import { NetBadge } from '../ui/asset-icon';
 import { HexMark, VAULT_FALLBACK } from '../ui/brand';
-import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconMove, IconPlus, IconTrash, IconWords, type Icon } from '../ui/icons';
+import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconMove, IconPaper, IconPlus, IconTrash, IconWords, type Icon } from '../ui/icons';
 import { Button, CopyButton, Field, Group, Notice, Page, Row, Segmented, Sheet, Spinner, Toggle, useToast } from '../ui/kit';
 import { PhraseGrid, StrengthBar } from '../ui/phrase';
 
@@ -59,6 +60,7 @@ export function SettingsTab() {
   const { push } = useNav();
   const { session, me, config, prefs, fingerprint, stored, setFingerprint, setPrefs, lock, removeWallet, refreshMe } = useWallet();
   const h = useHoldings();
+  const { state, connector } = useConnect();
   const toast = useToast();
   const [sheet, setSheet] = useState<null | 'lock' | 'currency' | 'remove' | 'appearance'>(null);
   const [removing, setRemoving] = useState(false);
@@ -109,6 +111,7 @@ export function SettingsTab() {
         <Group title="Coins">
           <Row leading={<Glyph icon={IconCoins} />} title="Manage coins" trailing={<Value>{h.holdings.length}</Value>} chevron onClick={() => push({ name: 'manage' })} />
           <Row leading={<Glyph icon={IconPlus} />} title="Add a custom token" chevron onClick={() => push({ name: 'addToken' })} />
+          <Row leading={<Glyph icon={IconLink} />} title="Connected apps" sub="Use this wallet on other crypto sites" trailing={state.apps.length ? <Value>{state.apps.length}</Value> : undefined} chevron onClick={() => push({ name: 'apps' })} />
           <Row leading={<Glyph icon={IconLayers} />} title="Your addresses" trailing={<Value>{NETWORKS.length} networks</Value>} chevron onClick={() => push({ name: 'addresses' })} />
         </Group>
 
@@ -164,6 +167,7 @@ export function SettingsTab() {
           <a href="https://github.com/thedigamber/digamber-wallet" target="_blank" rel="noopener noreferrer" className="block">
             <Row leading={<Glyph icon={IconCode} />} title="Source code" sub="Check that this wallet does what it says" trailing={<IconExternal size={17} className="text-ink-3" />} />
           </a>
+          <Row leading={<Glyph icon={IconPaper} />} title="Licenses" chevron onClick={() => push({ name: 'licenses' })} />
           <Row leading={<HexMark size={36} />} title="Wallet version" trailing={<Value>{WALLET_VERSION}</Value>} />
         </Group>
 
@@ -246,6 +250,7 @@ export function SettingsTab() {
           disabled={confirmText.trim().toLowerCase() !== 'remove'}
           onClick={async () => {
             setRemoving(true);
+            if (state.apps.length) await connector.leaveAll();
             await removeWallet();
           }}
         >

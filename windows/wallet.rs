@@ -8,6 +8,7 @@
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use crate::config;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
@@ -21,11 +22,12 @@ mod files {
 pub const HOST: &str = "wallet.digamber.in";
 pub const HOME_URL: &str = "https://wallet.digamber.in/";
 const INDEX: &str = "index.html";
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://rpc.walletconnect.org https://verify.walletconnect.org wss://relay.walletconnect.org; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests";
 const PERMISSIONS: &str = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()";
 
 const MAX_MESSAGE: usize = 1_000_000;
 const MAX_URL: usize = 2_048;
+const MAX_LINK: usize = 4_096;
 const MAX_BODY: usize = 600_000;
 const MAX_TEXT: usize = 8 * 1024 * 1024;
 const MAX_BINARY: usize = 256 * 1024;
@@ -276,7 +278,42 @@ async fn send(o: Outgoing) -> Option<(u16, String)> {
     Some((status, body))
 }
 
-fn reply(id: &str, ok: bool, data: Option<Value>) -> String {
+/// What this app can do for the wallet: reach the blockchain services, open payment pages, step aside for another app.
+fn caps() -> Value {
+    json!({ "net": true, "pay": true, "leave": true })
+}
+
+/// The id and the name of a message that the app itself answers, not this module.
+pub fn request(message: &str) -> Option<(String, String)> {
+    if message.len() > MAX_MESSAGE {
+        return None;
+    }
+    let m: Message = serde_json::from_str(message).ok()?;
+    let id: String = m.id.chars().take(64).collect();
+    (!id.is_empty()).then_some((id, m.op))
+}
+
+/// True when the page says that it takes links from other apps while it is open.
+pub fn takes_links(message: &str) -> bool {
+    serde_json::from_str::<Value>(message).map(|v| v["op"] == "caps" && v["links"] == true).unwrap_or(false)
+}
+
+/// digamberwallet://wc?uri=... from another app (WalletConnect): the page of the wallet that connects to it.
+pub fn link_page(url: &Url) -> Option<Url> {
+    if url.scheme() != config::WALLET_SCHEME || url.as_str().len() > MAX_LINK {
+        return None;
+    }
+    let text = url.as_str();
+    let rest = text.split_once(':').map(|(_, r)| r).unwrap_or("").trim_start_matches('/');
+    let (place, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let query = query.split('#').next().unwrap_or("");
+    if !place.trim_end_matches('/').eq_ignore_ascii_case("wc") {
+        return Url::parse(HOME_URL).ok();
+    }
+    Url::parse(&if query.is_empty() { format!("{HOME_URL}wc") } else { format!("{HOME_URL}wc?{query}") }).ok()
+}
+
+pub fn reply(id: &str, ok: bool, data: Option<Value>) -> String {
     let mut v = json!({ "id": id, "ok": ok });
     if let Some(d) = data {
         v["data"] = d;
@@ -295,7 +332,7 @@ pub async fn bridge(message: &str) -> Option<String> {
         return None;
     }
     Some(match m.op.as_str() {
-        "caps" => reply(&id, true, Some(json!({ "net": true }))),
+        "caps" => reply(&id, true, Some(caps())),
         "status" => reply(&id, true, Some(json!({ "available": false, "saved": false }))),
         "http" => match outgoing(&m) {
             Some(o) => match send(o).await {
@@ -359,7 +396,12 @@ mod tests {
     fn bridge_messages() {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let caps: Value = serde_json::from_str(&rt.block_on(bridge(r#"{"id":"a1","op":"caps"}"#)).unwrap()).unwrap();
-        assert_eq!(caps, json!({ "id": "a1", "ok": true, "data": { "net": true } }));
+        assert_eq!(caps, json!({ "id": "a1", "ok": true, "data": { "net": true, "pay": true, "leave": true } }));
+        assert_eq!(request(r#"{"id":"a9","op":"pay","url":"https://x.example"}"#), Some(("a9".into(), "pay".into())));
+        assert_eq!(request(r#"{"op":"pay"}"#), None);
+        assert!(takes_links(r#"{"id":"a1","op":"caps","links":true}"#));
+        assert!(!takes_links(r#"{"id":"a1","op":"caps"}"#));
+        assert!(!takes_links(r#"{"id":"a1","op":"http","links":true}"#));
         let fp: Value = serde_json::from_str(&rt.block_on(bridge(r#"{"id":"a2","op":"status"}"#)).unwrap()).unwrap();
         assert_eq!(fp["data"]["available"], json!(false));
         let bad: Value = serde_json::from_str(&rt.block_on(bridge(r#"{"id":"a3","op":"http","url":"https://evil.example/"}"#)).unwrap()).unwrap();
@@ -368,6 +410,19 @@ mod tests {
         assert_eq!(other["ok"], json!(false));
         assert!(rt.block_on(bridge(r#"{"op":"caps"}"#)).is_none());
         assert!(rt.block_on(bridge("nonsense")).is_none());
+    }
+
+    #[test]
+    fn links_from_other_apps() {
+        let page = |s: &str| link_page(&u(s)).map(|x| x.to_string());
+        assert_eq!(page("digamberwallet://wc?uri=wc%3Aabc%402%3FsymKey%3D1").as_deref(), Some("https://wallet.digamber.in/wc?uri=wc%3Aabc%402%3FsymKey%3D1"));
+        assert_eq!(page("digamberwallet://wc?uri=wc:abc@2?relay-protocol=irn&symKey=1").as_deref(), Some("https://wallet.digamber.in/wc?uri=wc:abc@2?relay-protocol=irn&symKey=1"));
+        assert_eq!(page("digamberwallet:wc?requestId=1&sessionTopic=2").as_deref(), Some("https://wallet.digamber.in/wc?requestId=1&sessionTopic=2"));
+        assert_eq!(page("digamberwallet://wc").as_deref(), Some("https://wallet.digamber.in/wc"));
+        assert_eq!(page("digamberwallet://anything/else").as_deref(), Some("https://wallet.digamber.in/"));
+        assert_eq!(page("in.digamber.vault://auth?code=x"), None);
+        assert_eq!(page("https://wallet.digamber.in/wc?uri=x"), None);
+        assert_eq!(page(&format!("digamberwallet://wc?uri={}", "a".repeat(5000))), None);
     }
 
     #[test]

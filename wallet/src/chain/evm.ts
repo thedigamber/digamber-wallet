@@ -1,9 +1,9 @@
-import { HDNodeWallet, Interface, Transaction, getAddress, isAddress, toQuantity, type TransactionRequest } from 'ethers';
+import { HDNodeWallet, Interface, Transaction, getAddress, isAddress, toQuantity, type JsonRpcProvider, type TransactionRequest } from 'ethers';
 import type { Asset } from './assets';
 import { assetKey } from './assets';
 import { evmNetwork, type EvmNetwork } from './networks';
 import { gaslessProvider, provider } from './rpc';
-import { SendError, type SendPlan } from './types';
+import { SendError, type FeeQuote, type SendPlan } from './types';
 
 const ORACLES: Record<NonNullable<EvmNetwork['l1Fee']>, string> = {
   op: '0x420000000000000000000000000000000000000F',
@@ -155,6 +155,31 @@ async function sponsorFor(req: TransactionRequest, gas: bigint): Promise<string 
   return null;
 }
 
+async function priced(n: EvmNetwork, base: TransactionRequest, gasLimit: bigint): Promise<{ request: TransactionRequest; fee: FeeQuote }> {
+  const p = provider(n.chainId);
+  const [nonce, block, gasPriceHex, tipHex] = await Promise.all([
+    p.getTransactionCount(base.from as string, 'pending'),
+    p.getBlock('latest'),
+    p.send('eth_gasPrice', []) as Promise<string>,
+    n.legacyGas ? Promise.resolve(null) : (p.send('eth_maxPriorityFeePerGas', []) as Promise<string>).catch(() => null),
+  ]);
+  const gasPrice = BigInt(gasPriceHex);
+  const baseFee = block?.baseFeePerGas ?? null;
+
+  if (n.legacyGas || baseFee === null) {
+    const request: TransactionRequest = { ...base, type: 0, gasPrice, gasLimit, nonce };
+    const cost = gasLimit * gasPrice + (await l1Fee(n, request));
+    return { request, fee: { gasless: false, sponsor: null, typical: cost, max: cost } };
+  }
+
+  let tip = tipHex !== null ? BigInt(tipHex) : gasPrice > baseFee ? gasPrice - baseFee : 0n;
+  if (tip > gasPrice) tip = gasPrice;
+  const maxFeePerGas = baseFee * 2n + tip;
+  const request: TransactionRequest = { ...base, type: 2, maxFeePerGas, maxPriorityFeePerGas: tip, gasLimit, nonce };
+  const extra = await l1Fee(n, request);
+  return { request, fee: { gasless: false, sponsor: null, typical: gasLimit * (baseFee + tip) + extra, max: gasLimit * maxFeePerGas + extra } };
+}
+
 export async function evmPlan(opts: { asset: Asset; from: string; to: string; amount: bigint; allowGasless: boolean }): Promise<SendPlan> {
   const { asset, from, to, amount } = opts;
   const n = net(Number(asset.net));
@@ -171,45 +196,13 @@ export async function evmPlan(opts: { asset: Asset; from: string; to: string; am
     }
   }
 
-  const [nonce, block, gasPriceHex, tipHex] = await Promise.all([
-    p.getTransactionCount(from, 'pending'),
-    p.getBlock('latest'),
-    p.send('eth_gasPrice', []) as Promise<string>,
-    n.legacyGas ? Promise.resolve(null) : (p.send('eth_maxPriorityFeePerGas', []) as Promise<string>).catch(() => null),
-  ]);
-  const gasPrice = BigInt(gasPriceHex);
-  const baseFee = block?.baseFeePerGas ?? null;
-
-  if (n.legacyGas || baseFee === null) {
-    const request: TransactionRequest = { ...base, type: 0, gasPrice, gasLimit, nonce };
-    const extra = await l1Fee(n, request);
-    const cost = gasLimit * gasPrice + extra;
-    return { asset, from, to, amount, nativeBalance, fee: { gasless: false, sponsor: null, typical: cost, max: cost }, note: null, data: { request } satisfies EvmData };
-  }
-
-  let tip = tipHex !== null ? BigInt(tipHex) : gasPrice > baseFee ? gasPrice - baseFee : 0n;
-  if (tip > gasPrice) tip = gasPrice;
-  const maxFeePerGas = baseFee * 2n + tip;
-  const request: TransactionRequest = { ...base, type: 2, maxFeePerGas, maxPriorityFeePerGas: tip, gasLimit, nonce };
-  const extra = await l1Fee(n, request);
-  return {
-    asset,
-    from,
-    to,
-    amount,
-    nativeBalance,
-    fee: { gasless: false, sponsor: null, typical: gasLimit * (baseFee + tip) + extra, max: gasLimit * maxFeePerGas + extra },
-    note: null,
-    data: { request } satisfies EvmData,
-  };
+  const { request, fee } = await priced(n, base, gasLimit);
+  return { asset, from, to, amount, nativeBalance, fee, note: null, data: { request } satisfies EvmData };
 }
 
-export async function evmSend(wallet: HDNodeWallet, plan: SendPlan): Promise<string> {
-  if (getAddress(wallet.address) !== getAddress(plan.from)) throw new SendError('FAILED', 'This wallet cannot sign for that address.');
-  const { request } = plan.data as EvmData;
+async function deliver(wallet: HDNodeWallet, target: JsonRpcProvider, request: TransactionRequest): Promise<string> {
   const signed = await wallet.signTransaction(request);
   const hash = Transaction.from(signed).hash as string;
-  const target = plan.fee.gasless ? gaslessProvider(56) : provider(Number(plan.asset.net));
   try {
     await target.send('eth_sendRawTransaction', [signed]);
   } catch (err) {
@@ -217,9 +210,83 @@ export async function evmSend(wallet: HDNodeWallet, plan: SendPlan): Promise<str
     if (/already known|known transaction/i.test(msg)) return hash;
     if (/insufficient funds/i.test(msg)) throw new SendError('NO_GAS', 'There is not enough balance to pay the network fee.');
     if (/nonce too low/i.test(msg)) throw new SendError('FAILED', 'Another payment from this wallet went out first. Check your activity and try again.');
+    if (/replacement|underpriced/i.test(msg)) throw new SendError('FAILED', 'An earlier payment from this wallet is still waiting. Let it finish, then try again.');
+    const seen = await (provider(Number(request.chainId)).send('eth_getTransactionByHash', [hash]) as Promise<unknown>).catch(() => null);
+    if (seen) return hash;
     throw new SendError('FAILED', 'The network did not accept this payment. Nothing was sent. Try again in a moment.');
   }
   return hash;
+}
+
+function mustOwn(wallet: HDNodeWallet, from: string): void {
+  if (getAddress(wallet.address) !== getAddress(from)) throw new SendError('FAILED', 'This wallet cannot sign for that address.');
+}
+
+export async function evmSend(wallet: HDNodeWallet, plan: SendPlan): Promise<string> {
+  mustOwn(wallet, plan.from);
+  const { request } = plan.data as EvmData;
+  return deliver(wallet, plan.fee.gasless ? gaslessProvider(56) : provider(Number(plan.asset.net)), request);
+}
+
+export interface EvmCall {
+  chainId: number;
+  from: string;
+  to: string | null;
+  value: bigint;
+  data: string;
+  gas: bigint | null;
+}
+
+export interface EvmQuote {
+  request: TransactionRequest;
+  fee: FeeQuote;
+  nativeBalance: bigint;
+  trouble: string | null;
+}
+
+const NO_FUNDS = /insufficient (funds|balance)|exceeds? (the )?balance/i;
+
+function troubleOf(err: unknown): string | null {
+  const e = (err ?? {}) as { code?: string; reason?: string | null; shortMessage?: string; message?: string };
+  const text = `${e.reason ?? ''} ${e.shortMessage ?? ''} ${e.message ?? ''}`;
+  if (e.code === 'INSUFFICIENT_FUNDS' || NO_FUNDS.test(text)) return 'There is not enough balance for this.';
+  if (e.code === 'CALL_EXCEPTION' || /revert|out of gas|invalid opcode|gas required exceeds/i.test(text)) {
+    const reason = typeof e.reason === 'string' ? clean(e.reason, 80) : '';
+    return reason && !/^require\(false\)$/i.test(reason) ? `The contract says: ${reason}.` : 'The contract does not accept it right now.';
+  }
+  return null;
+}
+
+export async function evmQuote(call: EvmCall): Promise<EvmQuote> {
+  const n = net(call.chainId);
+  const p = provider(n.chainId);
+  const base: TransactionRequest = { from: call.from, to: call.to, value: call.value, data: call.data, chainId: n.chainId };
+  const [estimate, nativeBalance] = await Promise.all([
+    p.estimateGas({ from: call.from, to: call.to, value: call.value, data: call.data }).then(
+      (gas) => ({ gas, trouble: null as string | null }),
+      (err: unknown) => {
+        const trouble = troubleOf(err);
+        if (!trouble) throw new SendError('FAILED', 'The network did not answer. Check your connection and try again.');
+        return { gas: 0n, trouble };
+      },
+    ),
+    p.getBalance(call.from),
+  ]);
+  const { gas, trouble } = estimate;
+  const asked = call.gas !== null && call.gas > 21_000n && call.gas <= 30_000_000n ? call.gas : null;
+  let gasLimit = trouble ? (asked ?? 600_000n) : gas === 21_000n ? gas : (gas * 125n) / 100n;
+  if (!trouble && asked !== null && asked > gasLimit && asked <= gas * 4n) gasLimit = asked;
+  return { ...(await priced(n, base, gasLimit)), nativeBalance, trouble };
+}
+
+export async function evmDeliver(wallet: HDNodeWallet, chainId: number, request: TransactionRequest): Promise<string> {
+  mustOwn(wallet, String(request.from));
+  return deliver(wallet, provider(net(chainId).chainId), request);
+}
+
+export async function evmSignOnly(wallet: HDNodeWallet, request: TransactionRequest): Promise<string> {
+  mustOwn(wallet, String(request.from));
+  return wallet.signTransaction(request);
 }
 
 export async function evmStatus(chainId: number, hash: string): Promise<'pending' | 'done' | 'failed'> {

@@ -252,7 +252,7 @@ export function HomeTab() {
   );
 }
 
-const KIND_LABEL: Record<ActivityItem['kind'], string> = { sent: 'Sent', received: 'Received', toVault: 'To Vault', fromVault: 'From Vault' };
+const KIND_LABEL: Record<ActivityItem['kind'], string> = { sent: 'Sent', received: 'Received', toVault: 'To Vault', fromVault: 'From Vault', app: 'App' };
 
 function dayLabel(at: number): string {
   const d = new Date(at);
@@ -268,8 +268,17 @@ function itemAsset(i: ActivityItem): Asset {
   return { net: i.net, address: i.asset.endsWith(':native') ? null : i.asset.slice(i.asset.indexOf(':') + 1), symbol: i.symbol, name: i.symbol, decimals: i.decimals, icon: i.icon ?? undefined };
 }
 
+function isOut(kind: ActivityItem['kind']): boolean {
+  return kind === 'sent' || kind === 'toVault' || kind === 'app';
+}
+
+function labelOf(item: ActivityItem): string {
+  return item.kind === 'app' ? (item.app ?? KIND_LABEL.app) : KIND_LABEL[item.kind];
+}
+
 export function ActivityRow({ item, onOpen, hide }: { item: ActivityItem; onOpen: (id: string) => void; hide: boolean }) {
-  const out = item.kind === 'sent' || item.kind === 'toVault';
+  const out = isOut(item.kind);
+  const still = item.kind === 'app' && item.amount === '0';
   const a = useMemo(() => itemAsset(item), [item]);
   const n = network(item.net);
   return (
@@ -281,7 +290,7 @@ export function ActivityRow({ item, onOpen, hide }: { item: ActivityItem; onOpen
         </span>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[16px] font-semibold tracking-[-0.01em]">{KIND_LABEL[item.kind]}</span>
+        <span className="block truncate text-[16px] font-semibold tracking-[-0.01em]">{labelOf(item)}</span>
         <span className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-3">
           {item.status === 'pending' ? (
             <span className="inline-flex items-center gap-1.5 font-medium text-warn">
@@ -298,10 +307,14 @@ export function ActivityRow({ item, onOpen, hide }: { item: ActivityItem; onOpen
         </span>
       </span>
       <span className="shrink-0 text-right">
-        <span className={cx('block text-[16px] font-semibold tnum', out ? '' : 'text-up')}>
-          {hide ? '••••' : `${out ? '−' : '+'}${formatAmount(BigInt(item.amount), item.decimals)}`}
-        </span>
-        <span className="mt-0.5 block text-[13.5px] text-ink-3">{item.symbol}</span>
+        {still ? (
+          <span className="block text-[13.5px] text-ink-3">No coins moved</span>
+        ) : (
+          <>
+            <span className={cx('block text-[16px] font-semibold tnum', out ? '' : 'text-up')}>{hide ? '••••' : `${out ? '−' : '+'}${formatAmount(BigInt(item.amount), item.decimals)}`}</span>
+            <span className="mt-0.5 block text-[13.5px] text-ink-3">{item.symbol}</span>
+          </>
+        )}
       </span>
     </motion.button>
   );
@@ -310,16 +323,21 @@ export function ActivityRow({ item, onOpen, hide }: { item: ActivityItem; onOpen
 export function ItemSheet({ item, onClose }: { item: ActivityItem | null; onClose: () => void }) {
   const { prefs } = useWallet();
   const n = item ? network(item.net) : null;
-  const out = item ? item.kind === 'sent' || item.kind === 'toVault' : false;
+  const out = item ? isOut(item.kind) : false;
+  const still = item?.kind === 'app' && item.amount === '0';
   return (
-    <Sheet open={Boolean(item)} onClose={onClose} title={item ? KIND_LABEL[item.kind] : ''}>
+    <Sheet open={Boolean(item)} onClose={onClose} title={item ? labelOf(item) : ''}>
       {item && n && (
         <div>
           <div className="flex flex-col items-center pb-4 pt-2">
             <AssetIcon asset={itemAsset(item)} size={56} badge={false} />
-            <p className={cx('mt-3 text-[30px] font-semibold tracking-[-0.03em] tnum', out ? '' : 'text-up')}>
-              {prefs.hideBalance ? '••••' : `${out ? '−' : '+'}${formatAmount(BigInt(item.amount), item.decimals)}`} <span className="text-ink-3">{item.symbol}</span>
-            </p>
+            {still ? (
+              <p className="mt-3 text-[24px] font-semibold tracking-[-0.025em]">No coins moved</p>
+            ) : (
+              <p className={cx('mt-3 text-[30px] font-semibold tracking-[-0.03em] tnum', out ? '' : 'text-up')}>
+                {prefs.hideBalance ? '••••' : `${out ? '−' : '+'}${formatAmount(BigInt(item.amount), item.decimals)}`} <span className="text-ink-3">{item.symbol}</span>
+              </p>
+            )}
             <p className="mt-1 text-[14px] text-ink-3">{new Date(item.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</p>
           </div>
           <div className="divide-y divide-line rounded-2xl bg-raised px-4">
@@ -332,6 +350,7 @@ export function ItemSheet({ item, onClose }: { item: ActivityItem | null; onClos
                 {n.name}
               </span>
             </Detail>
+            {item.kind === 'app' && item.app && <Detail label="App">{item.app}</Detail>}
             {item.counterparty && (
               <Detail label={out ? 'To' : 'From'}>
                 <span className="mono-addr text-[13.5px]">{shortAddress(item.counterparty, 10, 8)}</span>
@@ -356,7 +375,7 @@ export function ActivityTab() {
   const { prefs } = useWallet();
   const [filter, setFilter] = useState<'all' | 'out' | 'in'>('all');
   const [open, setOpen] = useState<string | null>(null);
-  const items = h.activity.filter((i) => (filter === 'all' ? true : filter === 'out' ? i.kind === 'sent' || i.kind === 'toVault' : i.kind === 'received' || i.kind === 'fromVault'));
+  const items = h.activity.filter((i) => (filter === 'all' ? true : filter === 'out' ? isOut(i.kind) : i.kind === 'received' || i.kind === 'fromVault'));
   const groups: Array<{ day: string; items: ActivityItem[] }> = [];
   for (const i of items) {
     const d = dayLabel(i.at);

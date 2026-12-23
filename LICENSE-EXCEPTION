@@ -1,0 +1,13 @@
+Additional permission under GNU GPL version 3 section 7
+
+If you modify this Program, or any covered work, by linking or combining it
+with the WalletConnect packages published on npm under the @walletconnect
+scope (or a modified version of those packages), containing parts covered by
+the terms of the WalletConnect Community License Agreement, the licensors of
+this Program grant you additional permission to convey the resulting work.
+Corresponding Source for a non-source form of such a combination need not
+include the source code for the parts of those packages used.
+
+This permission covers only the GNU GPL side of the combination. The
+WalletConnect packages keep their own license, which you accept from their
+owner, Reown, Inc. Its text is in wallet/public/licenses/walletconnect.txt.

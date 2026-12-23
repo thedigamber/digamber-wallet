@@ -103,3 +103,17 @@ export function removeDeviceKey(box: KeyBox): KeyBox {
   delete next.deviceKey;
   return next;
 }
+
+export interface Locker {
+  seal: (text: string, label: string) => Promise<Sealed>;
+  open: (box: Sealed, label: string) => Promise<string>;
+}
+
+export async function openLocker(dek: Uint8Array, purpose: string): Promise<Locker> {
+  const base = await crypto.subtle.importKey('raw', view(dek), 'HKDF', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: view(utf8(`digamber-wallet:${purpose}:v1`)) }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return {
+    seal: (text, label) => seal(key, utf8(text), `${purpose}:${label}`),
+    open: async (box, label) => fromUtf8(await unseal(key, box, `${purpose}:${label}`)),
+  };
+}

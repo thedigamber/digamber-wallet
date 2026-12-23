@@ -316,7 +316,7 @@ export function Genesis({ ref, imported, ready, onDone }: Props) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.7 }}
           >
-            <div className="h-[38vh] max-h-[340px] bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+            <div className="h-[38vh] max-h-[340px] bg-linear-to-t from-black/80 via-black/35 to-transparent" />
             <motion.p
               initial={{ y: 10, filter: 'blur(8px)' }}
               animate={{ y: 0, filter: 'blur(0px)' }}

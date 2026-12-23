@@ -57,6 +57,7 @@ const READ = new Set([
   'eth_getTransactionByHash',
   'eth_getCode',
   'eth_getBlockByNumber',
+  'eth_simulateV1',
   'eth_sendRawTransaction',
 ]);
 

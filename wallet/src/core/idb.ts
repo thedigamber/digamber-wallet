@@ -53,6 +53,10 @@ export function idbDel(key: string): Promise<void> {
   }).then(() => undefined);
 }
 
+export function idbKeys(): Promise<string[]> {
+  return run<IDBValidKey[]>('readonly', (s) => s.getAllKeys()).then((list) => (list ?? []).map(String));
+}
+
 export function idbClear(): Promise<void> {
   return run('readwrite', (s) => {
     s.clear();
