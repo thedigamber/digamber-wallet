@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Asset } from '../chain/assets';
 
-export type Tab = 'home' | 'activity' | 'settings';
+export type Tab = 'home' | 'swap' | 'activity' | 'settings';
 
 export type Paper = 'walletconnect' | 'libraries' | 'fonts-and-icons';
 
@@ -11,11 +11,14 @@ export type Route =
   | { name: 'receive'; asset?: Asset }
   | { name: 'send'; asset?: Asset; to?: string; amount?: string }
   | { name: 'transfer'; dir?: 'in' | 'out' }
+  | { name: 'swap'; from?: Asset; to?: Asset; toVault?: boolean }
   | { name: 'ramp'; side: 'buy' | 'sell' }
   | { name: 'buy'; coin: Asset }
   | { name: 'sell'; coin: Asset }
   | { name: 'manage' }
-  | { name: 'addToken'; net?: string }
+  | { name: 'addToken'; net?: string; address?: string }
+  | { name: 'networks' }
+  | { name: 'addNetwork' }
   | { name: 'addresses' }
   | { name: 'apps' }
   | { name: 'licenses' }

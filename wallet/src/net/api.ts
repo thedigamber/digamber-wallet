@@ -4,6 +4,13 @@ const DOWN_MS = 60_000;
 const SERVER_TIMEOUT_MS = 9_000;
 let downUntil = 0;
 
+const NEAR = new Set(['lifi', 'jup', 'raydium', 'symbiosis', 'across', 'debridge', 'skip', 'coffee', 'exolix', 'kyber', 'velora', 'openocean', 'ton', 'stx']);
+
+function goesStraight(path: string): boolean {
+  const m = /^\/api\/go\/([a-z0-9-]+)\//.exec(path);
+  return m !== null && NEAR.has(m[1]);
+}
+
 type Local = (method: string, path: string, body: unknown) => Promise<Response | null>;
 let localModule: Promise<Local> | null = null;
 
@@ -70,9 +77,14 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     const r = await local(path, init);
     if (r) return r;
   }
+  if (native && goesStraight(path)) {
+    const r = await local(path, init);
+    if (r && (r.ok || (r.status >= 400 && r.status < 500 && ![401, 403, 408, 429].includes(r.status)))) return r;
+    if (init.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  }
   let res: Response;
   try {
-    res = await timedFetch(path, init, native ? SERVER_TIMEOUT_MS : 0);
+    res = await timedFetch(path, init, native ? (path.startsWith('/api/go/') ? 40_000 : SERVER_TIMEOUT_MS) : 0);
   } catch (err) {
     if (init.signal?.aborted || !(await hasNativeNet())) throw err;
     downUntil = Date.now() + DOWN_MS;
@@ -86,6 +98,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     return (await local(path, init)) || res;
   }
   downUntil = 0;
+  if (path.startsWith('/api/go/') && !res.headers.has('x-svc') && (await hasNativeNet())) return (await local(path, init)) || res;
   if (upstreamFailed(res) && (await hasNativeNet())) {
     const r = await local(path, init);
     if (r && r.ok) return r;

@@ -2,7 +2,7 @@ import { SigningKey, getBytes, hexlify, sha256 } from 'ethers';
 import { b58check } from '../core/keys';
 import type { Asset } from './assets';
 import { assetKey } from './assets';
-import { SendError, type RemoteTx, type SendPlan, type TxState } from './types';
+import { SendError, type RemoteTx, type SendPlan, type TxSight, type TxState } from './types';
 import { apiFetch } from '../net/api';
 
 async function tronApi<T>(path: string, body?: unknown): Promise<T> {
@@ -73,8 +73,8 @@ export function encodeTransfer(owner: string, to: string, amount: bigint): Uint8
   return new Proto().bytes(1, tronHex(owner)).bytes(2, tronHex(to)).int(3, amount).done();
 }
 
-export function encodeTrigger(owner: string, contract: string, data: Uint8Array): Uint8Array {
-  return new Proto().bytes(1, tronHex(owner)).bytes(2, tronHex(contract)).bytes(4, data).done();
+export function encodeTrigger(owner: string, contract: string, data: Uint8Array, value = 0n): Uint8Array {
+  return new Proto().bytes(1, tronHex(owner)).bytes(2, tronHex(contract)).int(3, value).bytes(4, data).done();
 }
 
 export function trc20TransferData(to: string, amount: bigint): Uint8Array {
@@ -87,14 +87,16 @@ export function trc20TransferData(to: string, amount: bigint): Uint8Array {
   return out;
 }
 
-export function encodeRaw(opts: { ref: RefBlock; contractType: number; typeUrl: string; parameter: Uint8Array; feeLimit?: bigint; expiration: number; timestamp: number }): Uint8Array {
+export function encodeRaw(opts: { ref: RefBlock; contractType: number; typeUrl: string; parameter: Uint8Array; feeLimit?: bigint; expiration: number; timestamp: number; note?: string }): Uint8Array {
   const numBytes = new Uint8Array(8);
   new DataView(numBytes.buffer).setBigUint64(0, BigInt(opts.ref.number), false);
   const refBytes = numBytes.slice(6, 8);
   const refHash = getBytes('0x' + opts.ref.hash.replace(/^0x/, '')).slice(8, 16);
   const any = new Proto().str(1, opts.typeUrl).bytes(2, opts.parameter).done();
   const contract = new Proto().int(1, opts.contractType).bytes(2, any).done();
-  const p = new Proto().bytes(1, refBytes).bytes(4, refHash).int(8, opts.expiration).bytes(11, contract).int(14, opts.timestamp);
+  const p = new Proto().bytes(1, refBytes).bytes(4, refHash).int(8, opts.expiration);
+  if (opts.note) p.bytes(10, new TextEncoder().encode(opts.note));
+  p.bytes(11, contract).int(14, opts.timestamp);
   if (opts.feeLimit && opts.feeLimit > 0n) p.int(18, opts.feeLimit);
   return p.done();
 }
@@ -147,9 +149,13 @@ export async function tronReadToken(contract: string): Promise<{ symbol: string;
 interface TronData {
   kind: 'trx' | 'trc20';
   feeLimit: string;
+  note?: string;
 }
 
-export async function tronPlan(opts: { asset: Asset; from: string; to: string; amount: bigint }): Promise<SendPlan> {
+const NOTE_SUN = 1_000_000n;
+
+export async function tronPlan(opts: { asset: Asset; from: string; to: string; amount: bigint; note?: string | null }): Promise<SendPlan> {
+  const more = opts.note ? { note: opts.note } : {};
   const { asset, from, to, amount } = opts;
   const est = await tronApi<{ trx: string; bandwidthSun: string; energySun: string; energy: number; newAccount: boolean; activationSun: string }>('estimate', {
     from,
@@ -158,7 +164,7 @@ export async function tronPlan(opts: { asset: Asset; from: string; to: string; a
     amount: amount.toString(),
   });
   const nativeBalance = BigInt(est.trx || '0');
-  const bandwidth = BigInt(est.bandwidthSun || '0');
+  const bandwidth = BigInt(est.bandwidthSun || '0') + (opts.note ? NOTE_SUN + BigInt(opts.note.length + 4) * 1000n : 0n);
   const energy = BigInt(est.energySun || '0');
   const activation = BigInt(est.activationSun || '0');
   if (!asset.address) {
@@ -171,7 +177,7 @@ export async function tronPlan(opts: { asset: Asset; from: string; to: string; a
       nativeBalance,
       fee: { gasless: false, sponsor: null, typical: fee, max: fee },
       note: activation > 0n ? 'This address is new on TRON. The network charges about 1 TRX to open it.' : null,
-      data: { kind: 'trx', feeLimit: '0' } satisfies TronData,
+      data: { kind: 'trx', feeLimit: '0', ...more } satisfies TronData,
     };
   }
   const typical = bandwidth + energy;
@@ -187,8 +193,40 @@ export async function tronPlan(opts: { asset: Asset; from: string; to: string; a
     nativeBalance,
     fee: { gasless: false, sponsor: null, typical, max },
     note: est.newAccount ? `The receiver has never held ${asset.symbol}, so TRON charges more energy for this first transfer.` : null,
-    data: { kind: 'trc20', feeLimit: feeLimit.toString() } satisfies TronData,
+    data: { kind: 'trc20', feeLimit: feeLimit.toString(), ...more } satisfies TronData,
   };
+}
+
+export async function tronAllowance(owner: string, contract: string, spender: string): Promise<bigint> {
+  const r = await tronApi<{ amount: string }>('allowance', { owner, contract, spender });
+  return BigInt(r.amount || '0');
+}
+
+export async function tronCallRaw(o: { from: string; contract: string; data: Uint8Array; value: bigint; feeLimit: bigint }): Promise<Uint8Array> {
+  const ref = await tronApi<RefBlock>('block');
+  const now = Date.now();
+  return encodeRaw({ ref, contractType: 31, typeUrl: 'type.googleapis.com/protocol.TriggerSmartContract', parameter: encodeTrigger(o.from, o.contract, o.data, o.value), feeLimit: o.feeLimit, expiration: now + 60_000, timestamp: now });
+}
+
+export async function tronPush(raw: Uint8Array, privateKey: string): Promise<string> {
+  const { txid, signature } = signRaw(raw, privateKey);
+  await pushSigned(encodeSigned(raw, signature), txid);
+  return txid;
+}
+
+async function pushSigned(signed: Uint8Array, txid: string): Promise<void> {
+  try {
+    const r = await tronApi<{ result: boolean; txid?: string; code?: string; message?: string }>('broadcast', { hex: hexlify(signed).slice(2) });
+    if (!r.result) {
+      if (/balance is not sufficient|BANDWITH_ERROR|insufficient/i.test(`${r.code} ${r.message}`)) throw new SendError('NO_GAS', 'There is not enough TRX to pay the network fee.');
+      if (/DUP_TRANSACTION/i.test(String(r.code))) return;
+      throw new SendError('FAILED', 'The TRON network did not accept this payment. Nothing was sent. Try again in a moment.');
+    }
+  } catch (e) {
+    if (e instanceof SendError) throw e;
+    throw new SendError('FAILED', e instanceof Error ? e.message : 'The payment was not sent. Try again.');
+  }
+  if (!txid) throw new SendError('FAILED', 'The payment was not sent. Try again.');
 }
 
 export async function tronSend(privateKey: string, plan: SendPlan): Promise<string> {
@@ -197,7 +235,7 @@ export async function tronSend(privateKey: string, plan: SendPlan): Promise<stri
   const now = Date.now();
   const raw =
     d.kind === 'trx'
-      ? encodeRaw({ ref, contractType: 1, typeUrl: 'type.googleapis.com/protocol.TransferContract', parameter: encodeTransfer(plan.from, plan.to, plan.amount), expiration: now + 60_000, timestamp: now })
+      ? encodeRaw({ ref, contractType: 1, typeUrl: 'type.googleapis.com/protocol.TransferContract', parameter: encodeTransfer(plan.from, plan.to, plan.amount), expiration: now + 60_000, timestamp: now, note: d.note })
       : encodeRaw({
           ref,
           contractType: 31,
@@ -206,26 +244,14 @@ export async function tronSend(privateKey: string, plan: SendPlan): Promise<stri
           feeLimit: BigInt(d.feeLimit),
           expiration: now + 60_000,
           timestamp: now,
+          note: d.note,
         });
-  const { txid, signature } = signRaw(raw, privateKey);
-  const signed = encodeSigned(raw, signature);
-  try {
-    const r = await tronApi<{ result: boolean; txid?: string; code?: string; message?: string }>('broadcast', { hex: hexlify(signed).slice(2) });
-    if (!r.result) {
-      if (/balance is not sufficient|BANDWITH_ERROR|insufficient/i.test(`${r.code} ${r.message}`)) throw new SendError('NO_GAS', 'There is not enough TRX to pay the network fee.');
-      if (/DUP_TRANSACTION/i.test(String(r.code))) return txid;
-      throw new SendError('FAILED', 'The TRON network did not accept this payment. Nothing was sent. Try again in a moment.');
-    }
-  } catch (e) {
-    if (e instanceof SendError) throw e;
-    throw new SendError('FAILED', e instanceof Error ? e.message : 'The payment was not sent. Try again.');
-  }
-  return txid;
+  return tronPush(raw, privateKey);
 }
 
-export async function tronStatus(txid: string): Promise<TxState> {
+export async function tronStatus(txid: string): Promise<TxSight> {
   const r = await tronApi<{ status: TxState }>(`status/${encodeURIComponent(txid)}`);
-  return r.status;
+  return r.status === 'pending' ? 'missing' : r.status;
 }
 
 export async function tronHistory(address: string): Promise<RemoteTx[]> {

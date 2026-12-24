@@ -85,7 +85,7 @@ export function Intro() {
             ))}
           </h1>
           <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.35 * d, duration: 0.6 }} className="mt-4 max-w-[34ch] text-[16.5px] leading-[1.5] text-white/80">
-            Bitcoin, Ethereum, Solana, TRON, BNB Chain and {NETWORKS.length - 5} more networks. Your keys never leave this device.
+            Bitcoin, Ethereum, Solana, TRON, BNB Smart Chain and {NETWORKS.length - 5} more networks. Your keys never leave this device.
           </motion.p>
         </div>
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.7 * d, duration: 0.8 }} className="pb-6">

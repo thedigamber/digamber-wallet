@@ -12,6 +12,8 @@ import { Receive } from '../screens/receive';
 import { Sell, SellCoinPage } from '../screens/sell';
 import { Send } from '../screens/send';
 import { Addresses, ChangePassword, ShowPhrase } from '../screens/settings';
+import { AddNetwork, Networks } from '../screens/networks';
+import { SwapPage } from '../screens/swap';
 import { Transfer } from '../screens/transfer';
 import { useNav, type Route } from './nav';
 
@@ -60,6 +62,12 @@ export function mainScreen(r: Route) {
       return <Send asset={r.asset} to={r.to} amount={r.amount} />;
     case 'transfer':
       return <Transfer initial={r.dir} />;
+    case 'networks':
+      return <Networks />;
+    case 'addNetwork':
+      return <AddNetwork />;
+    case 'swap':
+      return <SwapPage start={{ from: r.from, to: r.to, toVault: r.toVault }} />;
     case 'ramp':
       return r.side === 'buy' ? <Buy /> : <Sell />;
     case 'buy':
@@ -69,7 +77,7 @@ export function mainScreen(r: Route) {
     case 'manage':
       return <Manage />;
     case 'addToken':
-      return <AddToken net={r.net} />;
+      return <AddToken net={r.net} address={r.address} />;
     case 'addresses':
       return <Addresses />;
     case 'licenses':

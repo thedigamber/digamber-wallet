@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { VAULT_COIN } from '../chain/assets';
 import { formatAmount, parseAmount, toDecimal, trimDecimal } from '../chain/format';
 import { SendError, checkPlan, planSend, sendPlan, type SendPlan } from '../chain/engine';
+import { inWords } from '../chain/types';
 import { itemFor } from '../app/activity';
 import { ApiError, VaultInfo, api } from '../app/api';
 import { useHoldings } from '../app/holdings';
@@ -12,7 +13,7 @@ import { useWallet } from '../app/store';
 import { toB64 } from '../core/bytes';
 import { AssetIcon } from '../ui/asset-icon';
 import { VAULT_FALLBACK, VaultMark } from '../ui/brand';
-import { IconFlip } from '../ui/icons';
+import { IconChevron, IconFlip, IconSwap } from '../ui/icons';
 import { Button, Detail, Field, HoldButton, Notice, Page, Sheet, Spinner } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { FeeText, Sent, useSettleRefresh } from './send';
@@ -51,7 +52,7 @@ function Shell({ children, onBack }: { children: ReactNode; onBack: () => void }
 }
 
 export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
-  const { back, reset } = useNav();
+  const { back, reset, push } = useNav();
   const { session, me, config, refreshMe } = useWallet();
   const { balanceOf, addActivity } = useHoldings();
   const settle = useSettleRefresh();
@@ -120,7 +121,7 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
         <div className="rounded-[24px] bg-sheet p-5">
           <VaultMark size={42} />
           <h2 className="mt-4 text-[21px] font-semibold tracking-[-0.015em]">Sign in to your Vault</h2>
-          <p className="mt-1.5 text-[15px] leading-[1.55] text-ink-2">Move USDT between your Vault and this wallet on BNB Chain without fees. Sign in, then come back here.</p>
+          <p className="mt-1.5 text-[15px] leading-[1.55] text-ink-2">Move USDT between your Vault and this wallet on BNB Smart Chain without fees. Sign in, then come back here.</p>
           <a href={config?.signInUrl || config?.vaultUrl || VAULT_FALLBACK} className="mt-6 inline-flex h-[54px] w-full items-center justify-center rounded-full bg-cta text-[16.5px] font-semibold text-cta-ink">
             Sign in to Vault
           </a>
@@ -156,7 +157,7 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
                 await linkWallet(session.wallet);
                 await refreshMe();
               } catch (e) {
-                setError(e instanceof Error ? e.message : 'Could not connect. Try again.');
+                setError(inWords(e, 'Could not connect. Try again.'));
               } finally {
                 setLinking(false);
               }
@@ -321,8 +322,20 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
           <Detail label="Fee">
             <span className="text-up">Free</span>
           </Detail>
-          <Detail label="Network">BNB Chain</Detail>
+          <Detail label="Network">BNB Smart Chain</Detail>
         </div>
+        {dir === 'out' && (
+          <motion.button type="button" whileTap={{ scale: 0.985 }} onClick={() => push({ name: 'swap', toVault: true })} className="flex w-full items-center gap-3.5 rounded-[22px] bg-sheet px-4 py-4 text-left">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-raised">
+              <IconSwap size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold tracking-[-0.01em]">Pay with any other coin</span>
+              <span className="mt-0.5 block text-[14px] leading-[1.45] text-ink-3">USDT on TRON, BTC, ETH and more. It is swapped and arrives in your Vault as USDT.</span>
+            </span>
+            <IconChevron size={18} className="shrink-0 text-ink-3" />
+          </motion.button>
+        )}
         {dir === 'in' && vault?.needs2faSetup && (
           <Notice tone="warn">
             Turn on two-factor sign-in in your Vault security settings to move money out of your Vault.{' '}

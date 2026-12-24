@@ -5,12 +5,15 @@ import { useToast } from '../ui/kit';
 import { Connector } from './connector';
 import { ConnectCtx } from './context';
 import { onLink, peekLink, takeLink } from './link';
+import { publicKey } from './other/pub';
 import { hasSavedApps } from './store';
 
 const SETTLE_MS = 900;
 
 function Live({ session, children }: { session: Session; children: ReactNode }) {
-  const [connector] = useState(() => new Connector(session.dek.slice(), session.addresses));
+  const phrase = useRef(session.phrase);
+  phrase.current = session.phrase;
+  const [connector] = useState(() => new Connector(session.dek.slice(), session.addresses, (net) => publicKey(phrase.current, net)));
   const state = useSyncExternalStore(connector.subscribe, connector.getState);
   const toast = useToast();
   const said = useRef(0);

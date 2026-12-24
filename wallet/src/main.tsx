@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { nativeEdges, takeNativeLinks } from './app/bridge';
+import { captureStart } from './app/start';
 import { captureLink, offerLink } from './connect/link';
 import { warmNet } from './net/api';
 import { isBoughtPath } from './ramp/bought';
@@ -13,6 +14,7 @@ import './index.css';
 const bought = isBoughtPath(window.location.pathname);
 if (!bought) {
   captureLink();
+  captureStart();
   takeNativeLinks(offerLink);
   warmNet();
 }

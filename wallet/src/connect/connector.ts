@@ -1,10 +1,13 @@
 import type SignClient from '@walletconnect/sign-client';
 import { getAddress, isAddress } from 'ethers';
+import { isHeld, lendNetwork, network, type AddedNetwork } from '../chain/networks';
+import { cleanRpc, cleanSite, registryNetwork } from '../chain/registry';
 import type { Addresses } from '../core/keys';
-import { AskError, REJECTED, readAsk, type Ask } from './asks';
-import { EVM_CHAINS, PROJECT_ID, RELAY_URL, SELF, TRON_CHAIN } from './config';
+import { AskError, REJECTED, readAsk, type Ask, type NetworkAsk } from './asks';
+import { PROJECT_ID, RELAY_URL, SELF, TRON_CHAIN, isEvmChain } from './config';
 import { pairingUri, uriProblem, uriTopic } from './link';
-import { fitProposal, netsOf, withAddresses, withChain, type Fit, type Namespaces } from './namespaces';
+import { askedEvm, fitProposal, netsOf, ownerOn, withAddresses, withChain, type Fit, type Namespaces, type Proposal } from './namespaces';
+import { answerQuietly, propsFor, readOther, type PubOf } from './other';
 import { readOrigin, readPeer, type Origin, type Peer } from './peer';
 import { SealedStore, dropSavedApps } from './store';
 
@@ -25,7 +28,7 @@ export interface Offer {
   here: boolean;
 }
 
-export type JobAsk = Ask | { kind: 'watch'; net: string; address: string };
+export type JobAsk = Ask | NetworkAsk | { kind: 'watch'; net: string; address: string };
 
 export interface Job {
   id: number;
@@ -48,15 +51,18 @@ export interface ConnectState {
   offer: Offer | null;
   job: Job | null;
   pairing: Pairing | null;
+  reading: Peer | null;
   note: { n: number; text: string } | null;
 }
 
-const EMPTY: ConnectState = { phase: 'off', online: false, apps: [], offer: null, job: null, pairing: null, note: null };
+const EMPTY: ConnectState = { phase: 'off', online: false, apps: [], offer: null, job: null, pairing: null, reading: null, note: null };
 const LOCK = 'digamber-wallet-apps';
 const HERE = 'own:here';
 const DAY = 86_400;
 const SLOW_MS = 12_000;
 const LOST_MS = 45_000;
+const LEND_MS = 6_000;
+const READ_MS = 350;
 const PROBLEM: Record<'old' | 'expired' | 'broken', string> = {
   old: 'This app uses the first version of WalletConnect, which no longer works anywhere. Ask the app to update.',
   expired: 'This code has expired. Make a new one in the app and scan it again.',
@@ -86,6 +92,33 @@ function hexChain(v: unknown): number | null {
   } catch {
     return null;
   }
+}
+
+async function lend(ids: number[]): Promise<void> {
+  const missing = ids.filter((id) => !network(String(id))).slice(0, 60);
+  if (!missing.length) return;
+  const all = Promise.all(missing.map((id) => registryNetwork(id).then((n) => n && lendNetwork(n)))).catch(() => undefined);
+  await Promise.race([all, new Promise((r) => window.setTimeout(r, LEND_MS))]);
+}
+
+function chainsIn(namespaces: Record<string, { chains?: string[]; accounts?: string[] }>): string[] {
+  return Object.values(namespaces).flatMap((n) => (n.chains?.length ? n.chains : (n.accounts ?? []).map((a) => a.split(':').slice(0, 2).join(':'))));
+}
+
+function evmIds(chains: string[]): number[] {
+  return chains.flatMap((c) => (/^eip155:\d{1,15}$/.test(c) ? [Number(c.slice(7))] : []));
+}
+
+function networkFrom(v: unknown, chainId: number): AddedNetwork | null {
+  const p = (v && typeof v === 'object' ? v : {}) as { chainName?: unknown; nativeCurrency?: { name?: unknown; symbol?: unknown; decimals?: unknown }; rpcUrls?: unknown; blockExplorerUrls?: unknown };
+  const text = (x: unknown, max: number) => (typeof x === 'string' ? x.replace(/[^\p{L}\p{N} .,'()&+_-]/gu, '').trim().slice(0, max) : '');
+  const rpc = (Array.isArray(p.rpcUrls) ? p.rpcUrls : []).flatMap((u) => (typeof u === 'string' ? [cleanRpc(u)] : [])).filter((u): u is string => Boolean(u));
+  const name = text(p.chainName, 40);
+  const symbol = text(p.nativeCurrency?.symbol, 12);
+  const decimals = Number(p.nativeCurrency?.decimals ?? 18);
+  if (!name || !symbol || !rpc.length || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) return null;
+  const site = Array.isArray(p.blockExplorerUrls) && typeof p.blockExplorerUrls[0] === 'string' ? cleanSite(p.blockExplorerUrls[0]) : '';
+  return { chainId, name, symbol, coinName: text(p.nativeCurrency?.name, 40) || symbol, decimals, explorer: site ?? '', rpc: [...new Set(rpc)].slice(0, 5), own: true };
 }
 
 function forgetGlobals(): void {
@@ -142,6 +175,7 @@ export class Connector {
   constructor(
     private dek: Uint8Array,
     private addresses: Addresses,
+    private pubOf: PubOf,
   ) {}
 
   getState = (): ConnectState => this.state;
@@ -221,6 +255,8 @@ export class Connector {
       this.set({ phase: 'ready', online: client.core.relayer.connected });
       this.refresh();
       this.settle(client);
+      const away = evmIds(client.session.getAll().flatMap((s) => chainsIn(s.namespaces))).filter((id) => !network(String(id)));
+      if (away.length) lend(away).then(() => this.refresh(), () => undefined);
       return true;
     } catch {
       if (run === this.run) this.halt('failed');
@@ -230,9 +266,12 @@ export class Connector {
 
   private listen(client: SignClient): void {
     const on: Emitter['on'] = (name, fn) => eventsOf(client).on(name, fn);
-    on('session_proposal', (e: ProposalEvent) => this.offered(e));
+    on('session_proposal', (e: ProposalEvent) => {
+      this.offered(e).catch(() => undefined);
+    });
     on('proposal_expire', (e: { id: number }) => {
       const gone = this.offers.find((o) => o.id === e.id);
+      this.topics.delete(e.id);
       this.dropOffer(e.id);
       if (gone) this.say(`The request from ${gone.peer.name} ran out of time. Start again in the app.`);
     });
@@ -307,7 +346,8 @@ export class Connector {
   }
 
   setAddresses(next: Addresses): void {
-    if (next.evm === this.addresses.evm && next.sol === this.addresses.sol && next.tron === this.addresses.tron) return;
+    const same = (a: Addresses) => JSON.stringify([a.evm, a.sol, a.tron, a.btc, a.ltc, a.doge, a.more ?? {}]);
+    if (same(next) === same(this.addresses)) return;
     this.addresses = next;
     if (this.client) this.settle(this.client);
   }
@@ -369,10 +409,12 @@ export class Connector {
     this.store?.setItem(HERE, [...this.here].slice(-60)).catch(() => undefined);
   }
 
-  private offered(e: ProposalEvent): void {
+  private async offered(e: ProposalEvent): Promise<void> {
     const p = e.params;
     this.clearTimers();
     this.topics.set(e.id, p.pairingTopic);
+    await lend(askedEvm(p as Proposal));
+    if (!this.client || !this.topics.has(e.id)) return;
     const offer: Offer = { id: e.id, peer: readPeer(p.proposer.metadata), origin: readOrigin(e.verifyContext), fit: fitProposal(p, this.addresses), here: this.here.has(p.pairingTopic) };
     if (offer.origin.trust === 'match' && offer.origin.host) offer.peer.host = offer.origin.host;
     this.offers = [...this.offers.filter((o) => o.id !== e.id), offer].slice(-5);
@@ -393,7 +435,9 @@ export class Connector {
     const client = this.client;
     if (!client || !offer.fit.ok) throw new Error('The connection is closed.');
     const tron = Boolean(offer.fit.namespaces.tron?.chains.includes(TRON_CHAIN));
-    const done = await client.approve({ id: offer.id, namespaces: offer.fit.namespaces as never, ...(tron ? { sessionProperties: { tron_method_version: 'v1' } } : {}) });
+    const more = await propsFor(chainsIn(offer.fit.namespaces), (chain) => ownerOn(this.addresses, chain), this.pubOf).catch(() => ({}));
+    const props: Record<string, string> = { ...more, ...(tron ? { tron_method_version: 'v1' } : {}) };
+    const done = await client.approve({ id: offer.id, namespaces: offer.fit.namespaces as never, ...(Object.keys(props).length ? { sessionProperties: props } : {}) });
     if (offer.here) this.remember(done.topic);
     await Promise.race([done.acknowledged(), new Promise((r) => window.setTimeout(r, 12_000))]).catch(() => undefined);
     this.refresh();
@@ -458,28 +502,58 @@ export class Connector {
     }
     const origin = readOrigin(e.verifyContext);
     if (origin.trust === 'match' && origin.host) peer.host = origin.host;
+    let wait = 0;
+    const call = { chain: chainId, method: request.method, params: request.params, host: origin.host ?? peer.host ?? null, address: (chain: string) => ownerOn(this.addresses, chain), pub: this.pubOf };
     try {
-      const own = await this.quiet(client, topic, chainId, request);
+      await lend(evmIds([chainId]));
+      const own: { value: unknown; after?: () => void } | null = (await this.quiet(client, topic, chainId, request)) ?? (await answerQuietly(call));
       if (own) {
         await this.send(topic, id, { result: own.value });
         own.after?.();
         return;
       }
-      const ask = request.method === 'wallet_watchAsset' ? this.watched(chainId, request.params) : readAsk({ chainId, method: request.method, params: request.params }, this.addresses);
+      wait = window.setTimeout(() => this.set({ reading: peer }), READ_MS);
+      const ask = await this.read(call);
+      window.clearTimeout(wait);
+      if (!this.live(client, topic, id)) return;
       const here = this.here.has(topic);
       this.jobs = [...this.jobs.filter((j) => j.id !== id), { id, topic, peer, origin, ask, here }];
-      this.set({ job: this.jobs[0] });
+      this.set({ job: this.jobs[0], reading: null });
     } catch (err) {
       const problem = err instanceof AskError ? err : new AskError(-32603, 'The wallet could not read this request.');
       await this.send(topic, id, { error: { code: problem.code, message: problem.message } }).catch(() => undefined);
       if (problem.shown) this.say(`${peer.name}: ${problem.shown}`);
+    } finally {
+      window.clearTimeout(wait);
+      if (this.state.reading) this.set({ reading: null });
     }
+  }
+
+  private live(client: SignClient, topic: string, id: number): boolean {
+    if (this.client !== client) return false;
+    return client.session.getAll().some((s) => s.topic === topic) && client.getPendingSessionRequests().some((r) => r.id === id);
+  }
+
+  private async read(call: { chain: string; method: string; params: unknown; host: string | null; address: (chain: string) => string | null; pub: PubOf }): Promise<JobAsk> {
+    if (call.method === 'wallet_watchAsset') return this.watched(call.chain, call.params);
+    if (call.method === 'wallet_addEthereumChain') return this.added(call.params);
+    return (await readOther(call)) ?? readAsk({ chainId: call.chain, method: call.method, params: call.params }, this.addresses);
+  }
+
+  private async added(params: unknown): Promise<JobAsk> {
+    const p = (Array.isArray(params) ? params[0] : null) as { chainId?: unknown } | null;
+    const id = hexChain(p?.chainId);
+    if (id === null) throw new AskError(-32602, 'The network number is missing.');
+    const listed = await registryNetwork(id);
+    const net = listed ?? networkFrom(p, id);
+    if (!net) throw new AskError(-32602, 'The network details are not valid.', 'It asked to add a network with details that do not add up.');
+    return { kind: 'network', net, listed: Boolean(listed) };
   }
 
   private watched(chainId: string, params: unknown): JobAsk {
     const p = (Array.isArray(params) ? params[0] : params) as { type?: unknown; options?: { address?: unknown } } | null;
     const address = p?.options?.address;
-    if (!EVM_CHAINS.includes(chainId) || (p?.type !== undefined && p.type !== 'ERC20') || typeof address !== 'string' || !isAddress(address)) throw new AskError(-32602, 'Only ERC-20 tokens can be added.');
+    if (!isEvmChain(chainId) || (p?.type !== undefined && p.type !== 'ERC20') || typeof address !== 'string' || !isAddress(address)) throw new AskError(-32602, 'Only ERC-20 tokens can be added.');
     return { kind: 'watch', net: chainId.slice(7), address: getAddress(address) };
   }
 
@@ -500,22 +574,36 @@ export class Connector {
         const p = (Array.isArray(request.params) ? request.params[0] : null) as { chainId?: unknown } | null;
         const id = hexChain(p?.chainId);
         if (id === null) throw new AskError(-32602, 'The network number is missing.');
-        const current = client.session.get(topic).namespaces as unknown as Namespaces;
-        const next = withChain(current, id, this.addresses.evm);
-        if (!next) throw new AskError(4902, 'This network is not supported.', 'It asked for a network this wallet does not support.');
-        if (next !== current) await client.update({ topic, namespaces: next as never });
-        const events = next.eip155.events.includes('chainChanged');
-        return {
-          value: null,
-          after: () => {
-            this.refresh();
-            if (events) client.emit({ topic, event: { name: 'chainChanged', data: id }, chainId: `eip155:${id}` }).catch(() => undefined);
-          },
-        };
+        if (request.method === 'wallet_addEthereumChain' && !isHeld(String(id))) return null;
+        await lend([id]);
+        const after = await this.move(client, topic, id);
+        if (!after) throw new AskError(4902, 'This network is not in the wallet yet.', 'It asked for a network that is not in this wallet.');
+        return { value: null, after };
       }
       default:
         return null;
     }
+  }
+
+  private async move(client: SignClient, topic: string, id: number): Promise<(() => void) | null> {
+    const current = client.session.get(topic).namespaces as unknown as Namespaces;
+    const next = withChain(current, id, this.addresses.evm);
+    if (!next) return null;
+    if (next !== current) await client.update({ topic, namespaces: next as never });
+    const events = next.eip155.events.includes('chainChanged');
+    return () => {
+      this.refresh();
+      if (events) client.emit({ topic, event: { name: 'chainChanged', data: id }, chainId: `eip155:${id}` }).catch(() => undefined);
+    };
+  }
+
+  async answerNetwork(job: Job, chainId: number): Promise<boolean> {
+    const client = this.client;
+    if (!client) return false;
+    const after = await this.move(client, job.topic, chainId).catch(() => null);
+    const told = await this.answer(job, null);
+    after?.();
+    return told;
   }
 
   async disconnect(topic: string): Promise<void> {

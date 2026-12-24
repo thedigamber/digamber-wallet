@@ -2,7 +2,7 @@ import type { Asset } from './assets';
 import { assetKey } from './assets';
 import { mustNetwork, type UtxoNetwork } from './networks';
 import { normalizeAddress } from './uri';
-import { SendError, type RemoteTx, type SendPlan, type TxState } from './types';
+import { SendError, type RemoteTx, type SendPlan, type TxSight, type TxState } from './types';
 import { apiFetch } from '../net/api';
 
 export interface Utxo {
@@ -62,6 +62,7 @@ interface UtxoData {
   inputs: Utxo[];
   change: string;
   feeRate: number;
+  note?: string;
 }
 
 function pickRate(n: UtxoNetwork, fees: { fast: number; normal: number; slow: number }): number {
@@ -70,7 +71,16 @@ function pickRate(n: UtxoNetwork, fees: { fast: number; normal: number; slow: nu
   return r;
 }
 
-export async function utxoPlan(opts: { asset: Asset; from: string; to: string; amount: bigint; max?: boolean }): Promise<SendPlan> {
+const NOTE_MAX = 80;
+
+function noteScript(note: string | Uint8Array | null | undefined): Uint8Array | null {
+  if (!note?.length) return null;
+  const body = typeof note === 'string' ? new TextEncoder().encode(note) : note;
+  if (body.length > NOTE_MAX) throw new SendError('FAILED', 'This route needs a longer note than the network allows. Pick another one.');
+  return new Uint8Array(body.length > 75 ? [0x6a, 0x4c, body.length, ...body] : [0x6a, body.length, ...body]);
+}
+
+export async function utxoPlan(opts: { asset: Asset; from: string; to: string; amount: bigint; max?: boolean; note?: string | Uint8Array | null }): Promise<SendPlan> {
   const { asset, from, to } = opts;
   const n = net(asset.net);
   const [list, fees] = await Promise.all([utxoApi<{ utxos: Utxo[] }>(n.id, `utxos/${encodeURIComponent(from)}`), utxoApi<{ fast: number; normal: number; slow: number }>(n.id, 'fees')]);
@@ -79,16 +89,19 @@ export async function utxoPlan(opts: { asset: Asset; from: string; to: string; a
   const total = utxos.reduce((s, u) => s + BigInt(u.value), 0n);
   const toBytes = outputBytes(n, to);
   const changeBytes = outputBytes(n, from);
+  const note = noteScript(opts.note);
+  const extra = note ? [note.length + 9] : [];
+  const more = note ? { note: [...note].map((b) => b.toString(16).padStart(2, '0')).join('') } : {};
   if (!utxos.length) throw new SendError('TOO_MUCH', `You have no ${n.symbol} to send yet.`);
 
   if (opts.max) {
     const limit = Math.min(utxos.length, n.coin === 'doge' ? 60 : 200);
     const use = utxos.slice(0, limit);
     const sum = use.reduce((s, u) => s + BigInt(u.value), 0n);
-    const fee = BigInt(Math.ceil(sizeOf(n, use.length, [toBytes]) * rate));
+    const fee = BigInt(Math.ceil(sizeOf(n, use.length, [toBytes, ...extra]) * rate));
     const amount = sum - fee;
     if (amount <= n.dust) throw new SendError('TOO_MUCH', `Your ${n.symbol} is not enough to cover the network fee.`);
-    return { asset, from, to, amount, nativeBalance: total, fee: { gasless: false, sponsor: null, typical: fee, max: fee }, note: null, data: { inputs: use, change: from, feeRate: rate } satisfies UtxoData };
+    return { asset, from, to, amount, nativeBalance: total, fee: { gasless: false, sponsor: null, typical: fee, max: fee }, note: null, data: { inputs: use, change: from, feeRate: rate, ...more } satisfies UtxoData };
   }
 
   const amount = opts.amount;
@@ -99,12 +112,12 @@ export async function utxoPlan(opts: { asset: Asset; from: string; to: string; a
   for (const u of utxos) {
     chosen.push(u);
     sum += BigInt(u.value);
-    fee = BigInt(Math.ceil(sizeOf(n, chosen.length, [toBytes, changeBytes]) * rate));
+    fee = BigInt(Math.ceil(sizeOf(n, chosen.length, [toBytes, changeBytes, ...extra]) * rate));
     if (sum >= amount + fee) break;
     if (chosen.length >= (n.coin === 'doge' ? 60 : 200)) break;
   }
   if (sum < amount + fee) {
-    const noChange = BigInt(Math.ceil(sizeOf(n, chosen.length, [toBytes]) * rate));
+    const noChange = BigInt(Math.ceil(sizeOf(n, chosen.length, [toBytes, ...extra]) * rate));
     if (sum >= amount + noChange) fee = noChange;
     else if (amount > total) throw new SendError('TOO_MUCH', `You have less ${n.symbol} than this amount.`);
     else throw new SendError('TOO_MUCH', `This amount and the network fee add up to more ${n.symbol} than you have.`);
@@ -114,7 +127,7 @@ export async function utxoPlan(opts: { asset: Asset; from: string; to: string; a
     fee += change;
     change = 0n;
   }
-  return { asset, from, to, amount, nativeBalance: total, fee: { gasless: false, sponsor: null, typical: fee, max: fee }, note: null, data: { inputs: chosen, change: from, feeRate: rate } satisfies UtxoData };
+  return { asset, from, to, amount, nativeBalance: total, fee: { gasless: false, sponsor: null, typical: fee, max: fee }, note: null, data: { inputs: chosen, change: from, feeRate: rate, ...more } satisfies UtxoData };
 }
 
 function hexToBytes(hex: string): Uint8Array {
@@ -133,7 +146,7 @@ export async function utxoSend(keys: { priv: Uint8Array; pub: Uint8Array }, plan
   const pay = n.segwit ? btc.p2wpkh(keys.pub, network) : btc.p2pkh(keys.pub, network);
   if (pay.address !== plan.from) throw new SendError('FAILED', 'This wallet cannot sign for that address.');
   if (!normalizeAddress(n.id, plan.to)) throw new SendError('BAD_ADDRESS', 'The receiving address is not valid.');
-  const tx = new btc.Transaction();
+  const tx = new btc.Transaction(d.note ? { allowUnknownOutputs: true } : {});
   let inSum = 0n;
   for (const u of d.inputs) {
     const amount = BigInt(u.value);
@@ -149,15 +162,18 @@ export async function utxoSend(keys: { priv: Uint8Array; pub: Uint8Array }, plan
   const change = inSum - plan.amount - plan.fee.typical;
   if (change < 0n) throw new SendError('TOO_MUCH', 'This amount and the network fee add up to more than you have.');
   if (change > n.dust) tx.addOutputAddress(d.change, change, network);
+  if (d.note) tx.addOutput({ script: hexToBytes(d.note), amount: 0n });
   const fee = inSum - plan.amount - (change > n.dust ? change : 0n);
-  const vsize = sizeOf(n, d.inputs.length, [outputBytes(n, plan.to), change > n.dust ? outputBytes(n, d.change) : 0]);
+  const vsize = sizeOf(n, d.inputs.length, [outputBytes(n, plan.to), change > n.dust ? outputBytes(n, d.change) : 0, d.note ? d.note.length / 2 + 9 : 0]);
   if (fee > BigInt(Math.ceil(vsize * d.feeRate * 3)) + n.dust * 2n) throw new SendError('FAILED', 'The network fee looks too high. Nothing was sent.');
   tx.sign(keys.priv);
   tx.finalize();
-  const hex = tx.hex;
-  const id = tx.id;
+  return utxoPush(n.id, tx.hex, tx.id);
+}
+
+export async function utxoPush(net: string, hex: string, id: string): Promise<string> {
   try {
-    const r = await utxoApi<{ txid: string }>(n.id, 'broadcast', { hex });
+    const r = await utxoApi<{ txid: string }>(net, 'broadcast', { hex });
     return r.txid || id;
   } catch (e) {
     const msg = e instanceof Error ? e.message : '';
@@ -166,9 +182,9 @@ export async function utxoSend(keys: { priv: Uint8Array; pub: Uint8Array }, plan
   }
 }
 
-export async function utxoStatus(id: string, txid: string): Promise<TxState> {
-  const r = await utxoApi<{ status: TxState }>(id, `status/${encodeURIComponent(txid)}`);
-  return r.status;
+export async function utxoStatus(id: string, txid: string): Promise<TxSight> {
+  const r = await utxoApi<{ status: TxState; known?: boolean }>(id, `status/${encodeURIComponent(txid)}`);
+  return r.status === 'pending' && r.known === false ? 'missing' : r.status;
 }
 
 export async function utxoHistory(id: string, address: string): Promise<RemoteTx[]> {

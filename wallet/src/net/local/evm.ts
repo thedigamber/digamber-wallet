@@ -1,46 +1,8 @@
 import { out } from '../out';
 import { json } from '../api';
+import table from '../evm-rpc.json';
 
-const RPC: Record<number, string[]> = {
-  1: ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'],
-  56: ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'],
-  137: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.drpc.org'],
-  8453: ['https://base-rpc.publicnode.com', 'https://mainnet.base.org', 'https://base.drpc.org'],
-  42161: ['https://arbitrum-one-rpc.publicnode.com', 'https://arb1.arbitrum.io/rpc', 'https://arbitrum.drpc.org'],
-  10: ['https://optimism-rpc.publicnode.com', 'https://mainnet.optimism.io', 'https://optimism.drpc.org'],
-  43114: ['https://avalanche-c-chain-rpc.publicnode.com', 'https://api.avax.network/ext/bc/C/rpc', 'https://avalanche.drpc.org'],
-  59144: ['https://rpc.linea.build', 'https://linea-rpc.publicnode.com', 'https://linea.drpc.org'],
-  324: ['https://mainnet.era.zksync.io', 'https://zksync.drpc.org'],
-  534352: ['https://rpc.scroll.io', 'https://scroll.drpc.org'],
-  5000: ['https://rpc.mantle.xyz', 'https://mantle-rpc.publicnode.com', 'https://mantle.drpc.org'],
-  81457: ['https://rpc.blast.io', 'https://blast-rpc.publicnode.com', 'https://blast.drpc.org'],
-  204: ['https://opbnb-mainnet-rpc.bnbchain.org', 'https://opbnb-rpc.publicnode.com', 'https://opbnb.drpc.org'],
-  146: ['https://rpc.soniclabs.com', 'https://sonic.drpc.org'],
-  100: ['https://rpc.gnosischain.com', 'https://gnosis-rpc.publicnode.com', 'https://gnosis.drpc.org'],
-  42220: ['https://forno.celo.org', 'https://celo.drpc.org'],
-  25: ['https://evm.cronos.org', 'https://cronos-evm-rpc.publicnode.com', 'https://cronos.drpc.org'],
-  130: ['https://mainnet.unichain.org', 'https://unichain-rpc.publicnode.com', 'https://unichain.drpc.org'],
-  80094: ['https://rpc.berachain.com', 'https://berachain-rpc.publicnode.com', 'https://berachain.drpc.org'],
-  1329: ['https://evm-rpc.sei-apis.com', 'https://sei.drpc.org'],
-  999: ['https://rpc.hyperliquid.xyz/evm'],
-  143: ['https://rpc.monad.xyz', 'https://monad-mainnet.drpc.org'],
-  9745: ['https://rpc.plasma.to', 'https://plasma.drpc.org'],
-  2222: ['https://evm.kava.io', 'https://kava-evm-rpc.publicnode.com', 'https://kava.drpc.org'],
-  1284: ['https://rpc.api.moonbeam.network', 'https://moonbeam-rpc.publicnode.com', 'https://moonbeam.drpc.org'],
-  1088: ['https://andromeda.metis.io/?owner=1088', 'https://metis.drpc.org'],
-  34443: ['https://mainnet.mode.network', 'https://mode.drpc.org'],
-  169: ['https://pacific-rpc.manta.network/http', 'https://manta-pacific.drpc.org'],
-  7777777: ['https://rpc.zora.energy', 'https://zora.drpc.org'],
-  167000: ['https://rpc.mainnet.taiko.xyz', 'https://taiko.drpc.org'],
-  57073: ['https://rpc-gel.inkonchain.com', 'https://ink-rpc.publicnode.com', 'https://ink.drpc.org'],
-  1868: ['https://rpc.soneium.org', 'https://soneium.drpc.org'],
-  480: ['https://worldchain-mainnet.g.alchemy.com/public', 'https://worldchain.drpc.org'],
-  2741: ['https://api.mainnet.abs.xyz', 'https://abstract.drpc.org'],
-  2020: ['https://api.roninchain.com/rpc', 'https://ronin.drpc.org'],
-  33139: ['https://rpc.apechain.com/http', 'https://apechain.drpc.org'],
-  8217: ['https://public-en.node.kaia.io', 'https://klaytn.drpc.org'],
-  250: ['https://rpcapi.fantom.network', 'https://rpc.fantom.network', 'https://fantom.drpc.org'],
-};
+const RPC = table as Record<string, string[]>;
 
 const READ = new Set([
   'eth_chainId',
@@ -107,17 +69,17 @@ function checkCall(call: Call): { code: number; message: string } | null {
   return null;
 }
 
-async function post(url: string, payload: unknown): Promise<unknown> {
-  const r = await out(url, { json: payload, timeout: 15000, maxChars: 2 * 1024 * 1024 });
+async function post(url: string, payload: unknown, open = false): Promise<unknown> {
+  const r = await out(url, { json: payload, timeout: 15000, maxChars: 2 * 1024 * 1024, open });
   if (!r.ok) throw new Error(`upstream ${r.status}`);
   return JSON.parse(r.text) as unknown;
 }
 
-async function forward(urls: string[], payload: unknown): Promise<unknown> {
+async function forward(urls: string[], payload: unknown, open = false): Promise<unknown> {
   let last: unknown = null;
   for (const url of urls) {
     try {
-      const data = await post(url, payload);
+      const data = await post(url, payload, open);
       if (Array.isArray(payload) && !Array.isArray(data)) throw new Error('bad batch reply');
       if (!Array.isArray(payload) && (!data || typeof data !== 'object' || Array.isArray(data))) throw new Error('bad reply');
       return data;
@@ -128,9 +90,7 @@ async function forward(urls: string[], payload: unknown): Promise<unknown> {
   throw last instanceof Error ? last : new Error('no upstream');
 }
 
-export async function evmRpc(chainId: number, body: unknown): Promise<Response> {
-  const urls = evmUpstreams(chainId);
-  if (!urls.length) return json(rpcError(null, -32004, 'Network not available'), 404);
+async function answer(urls: string[], body: unknown, open: boolean): Promise<Response> {
   const batch = Array.isArray(body);
   const calls = (batch ? body : [body]) as Call[];
   if (!calls.length || calls.length > MAX_BATCH) return json(rpcError(null, -32600, 'Invalid request'), 400);
@@ -145,12 +105,12 @@ export async function evmRpc(chainId: number, body: unknown): Promise<Response> 
   });
   if (todo.length) {
     const one = (i: number) => ({ jsonrpc: '2.0', id: i, method: calls[i].method, params: calls[i].params === undefined ? [] : calls[i].params });
-    const single = (i: number) => forward(urls, one(i)).catch(() => rpcError(i, -32603, NO_ANSWER));
+    const single = (i: number) => forward(urls, one(i), open).catch(() => rpcError(i, -32603, NO_ANSWER));
     let replies: unknown[];
     if (todo.length === 1) replies = await Promise.all(todo.map(single));
     else {
       try {
-        replies = (await forward(urls, todo.map(one))) as unknown[];
+        replies = (await forward(urls, todo.map(one), open)) as unknown[];
       } catch {
         replies = await Promise.all(todo.map(single));
       }
@@ -168,6 +128,32 @@ export async function evmRpc(chainId: number, body: unknown): Promise<Response> 
     for (const i of todo) if (!outList[i]) outList[i] = rpcError(cleanId(calls[i].id) ?? null, -32603, NO_ANSWER);
   }
   return json(batch ? outList : outList[0]);
+}
+
+export async function evmRpc(chainId: number, body: unknown): Promise<Response> {
+  const urls = evmUpstreams(chainId);
+  if (!urls.length) return json(rpcError(null, -32004, 'Network not available'), 404);
+  return answer(urls, body, false);
+}
+
+function openUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 300) return null;
+  try {
+    const u = new URL(value.trim());
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || u.username || u.password || u.hash || host.startsWith('[') || /^[\d.]+$/.test(host) || !host.includes('.')) return null;
+    if (/(^|\.)(localhost|local|internal|intranet|lan|home|arpa|test|invalid|example|onion)$/.test(host)) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+export async function ownRpc(body: unknown): Promise<Response> {
+  const b = (body && typeof body === 'object' ? body : {}) as { urls?: unknown; call?: unknown };
+  const urls = (Array.isArray(b.urls) ? b.urls : []).slice(0, 6).map(openUrl).filter((u): u is string => u !== null);
+  if (!urls.length) return json(rpcError(null, -32600, 'Invalid request'), 400);
+  return answer(urls, b.call, true);
 }
 
 export function gaslessOff(): Response {

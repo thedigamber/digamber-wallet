@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { STABLES, VAULT_COIN, assetKey, cleanAsset, defaultAssets, knownAsset, loadCatalog, nativeOf, priceId, type Asset } from '../chain/assets';
 import { formatFiat, formatPrice, toNumber } from '../chain/format';
-import { loadBalances, ownerOf, remoteHistory, txStatus, type Found, type RemoteTx } from '../chain/engine';
+import { givenUp, loadBalances, mayRecover, ownerOf, remoteHistory, txSight, type Found, type RemoteTx } from '../chain/engine';
 import { evmBalances } from '../chain/evm';
-import { network } from '../chain/networks';
+import { isAdded, network } from '../chain/networks';
 import { solBalances } from '../chain/sol';
 import { solAddressFor } from '../core/keys';
+import { followSwap, type SwapNote } from '../swap/follow';
 import { ActivityItem, findArrivals, itemFor, loadActivity, loadSnapshot, saveActivity, saveSnapshot } from './activity';
 import { api, type Prices, type TokenPrice, type VaultMove } from './api';
 import { HoldingsCtx, type Holding, type HoldingsApi } from './holdings';
 import { useWallet } from './store';
 
-const REMOTE_NETS = new Set(['btc', 'ltc', 'doge', 'sol', 'tron']);
+const REMOTE_NETS = new Set(['btc', 'ltc', 'doge', 'sol', 'tron', 'bch', 'zec', 'dash', 'ton', 'xrp', 'xlm', 'ada', 'algo', 'apt', 'move', 'xtz', 'fil', 'egld', 'stx']);
+const SWAP_LOOK_MS = 9000;
 const SCAN_NETS = ['1', '56', '137', '8453', '42161', '10', '43114'];
 const STABLE_KEYS = new Set(STABLES.map(assetKey));
 
@@ -59,10 +61,12 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
   const [remote, setRemote] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(false);
   const busy = useRef(false);
+  const rechecked = useRef(new Set<string>());
   const activityRef = useRef<ActivityItem[]>([]);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const scanned = useRef(false);
+  const refreshSoon = useRef<(() => void) | null>(null);
 
   const assets = useMemo<Asset[]>(() => {
     if (prefs.assets) return prefs.assets;
@@ -186,14 +190,18 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
         return [...map.values()];
       };
       const seen = mergeMoves([...activityRef.current]);
-      const pending = seen.filter((i) => i.status === 'pending' && i.hash && !i.id.startsWith('vault:'));
+      const ours = seen.filter((i) => i.hash && !i.id.startsWith('vault:') && i.kind !== 'swap');
+      const pending = ours.filter((i) => i.status === 'pending').slice(0, 12);
+      const doubtful = ours.filter((i) => i.status === 'failed' && !rechecked.current.has(i.id) && mayRecover(i.net, Date.now() - i.at)).slice(0, 4);
+      doubtful.forEach((i) => rechecked.current.add(i.id));
       const statuses = new Map<string, ActivityItem['status']>();
       await Promise.all(
-        pending.slice(0, 12).map(async (p) => {
+        [...pending, ...doubtful].map(async (p) => {
           try {
-            const st = await txStatus(p.net, p.hash as string);
-            if (st !== 'pending') statuses.set(p.id, st);
-            else if (Date.now() - p.at > 60 * 60_000) statuses.set(p.id, 'failed');
+            const st = await txSight(p.net, p.hash as string, ownerOf(addresses, p.net));
+            if (st === 'done' || st === 'failed') statuses.set(p.id, st);
+            else if (givenUp(p.net, st, Date.now() - p.at)) statuses.set(p.id, 'failed');
+            else if (p.status === 'failed' && st === 'pending') statuses.set(p.id, 'pending');
           } catch {
             return;
           }
@@ -207,7 +215,7 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
       scoped.forEach((v, k) => merged.set(k, v));
       await saveSnapshot(address, merged);
       setBalances(merged);
-      let items = mergeMoves([...activityRef.current]).map((i) => (statuses.has(i.id) ? { ...i, status: statuses.get(i.id) as ActivityItem['status'] } : i));
+      let items = mergeMoves([...activityRef.current]).map((i) => (statuses.has(i.id) && i.kind !== 'swap' ? { ...i, status: statuses.get(i.id) as ActivityItem['status'] } : i));
       const ids = new Set(items.map((i) => i.id));
       items = [...arrivals.filter((a) => !ids.has(a.id)), ...items];
       await commitActivity(items);
@@ -282,6 +290,41 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
     [commitActivity],
   );
 
+  const looking = useRef(false);
+  const lookAtSwaps = useCallback(async () => {
+    if (looking.current) return;
+    const open = activityRef.current.filter((i) => i.kind === 'swap' && i.status === 'pending' && i.swap && i.hash).slice(0, 8);
+    if (!open.length) return;
+    looking.current = true;
+    try {
+      const steps = await Promise.all(open.map((i) => followSwap(i.swap as SwapNote, i.hash as string, i.at).then((s) => [i.id, s] as const).catch(() => null)));
+      const next = new Map(steps.filter((s): s is NonNullable<typeof s> => s !== null));
+      let changed = false;
+      let ended = false;
+      const items = activityRef.current.map((i) => {
+        const s = next.get(i.id);
+        if (!s || (s.status === i.status && JSON.stringify(s.note) === JSON.stringify(i.swap))) return i;
+        changed = true;
+        if (s.status !== i.status) ended = true;
+        return { ...i, status: s.status, swap: s.note };
+      });
+      if (changed) await commitActivity(items);
+      if (ended) refreshSoon.current?.();
+    } finally {
+      looking.current = false;
+    }
+  }, [commitActivity]);
+
+  const openSwaps = activity.some((i) => i.kind === 'swap' && i.status === 'pending');
+  useEffect(() => {
+    if (!openSwaps) return;
+    lookAtSwaps().catch(() => undefined);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') lookAtSwaps().catch(() => undefined);
+    }, SWAP_LOOK_MS);
+    return () => window.clearInterval(timer);
+  }, [openSwaps, lookAtSwaps]);
+
   const setEnabled = useCallback(
     async (a: Asset, on: boolean) => {
       const cur = prefsRef.current.assets ?? defaultAssets();
@@ -300,7 +343,6 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
     },
     [setPrefs],
   );
-  const refreshSoon = useRef<(() => void) | null>(null);
   refreshSoon.current = () => window.setTimeout(() => refresh(), 300);
 
   const value = useMemo<HoldingsApi>(() => {
@@ -311,7 +353,7 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
       const id = priceId(a);
       const t = id ? tokenPrices[id] : undefined;
       if (t && Number.isFinite(t.usd) && t.usd > 0) return t.usd;
-      if (!a.address) {
+      if (!a.address && !isAdded(a.net)) {
         const p = prices?.usd?.[network(a.net)?.symbol ?? ''];
         if (typeof p === 'number' && Number.isFinite(p)) return p;
       }

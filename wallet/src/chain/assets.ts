@@ -1,4 +1,4 @@
-import { coinIcon, mustNetwork, network, NETWORKS, type Network } from './networks';
+import { allNetworks, coinIcon, mustNetwork, network, type Network } from './networks';
 
 export interface Asset {
   net: string;
@@ -14,7 +14,7 @@ export interface Asset {
 
 export function normAddress(net: string, address: string): string {
   const n = network(net);
-  return n?.family === 'evm' ? address.toLowerCase() : address;
+  return n?.family === 'evm' || n?.family === 'vechain' ? address.toLowerCase() : address;
 }
 
 export function assetKey(a: Pick<Asset, 'net' | 'address'>): string {
@@ -26,7 +26,8 @@ export function sameAsset(a: Pick<Asset, 'net' | 'address'>, b: Pick<Asset, 'net
 }
 
 export function nativeAsset(n: Network): Asset {
-  return { net: n.id, address: null, symbol: n.symbol, name: n.coinName, decimals: n.decimals, icon: coinIcon(n), price: n.price };
+  const icon = coinIcon(n);
+  return { net: n.id, address: null, symbol: n.symbol, name: n.coinName, decimals: n.decimals, ...(icon ? { icon } : {}), ...(n.price ? { price: n.price } : {}) };
 }
 
 export function nativeOf(net: string): Asset {
@@ -43,8 +44,8 @@ export function networkOf(a: Pick<Asset, 'net'>): Network {
 
 export function priceId(a: Asset): string | null {
   if (a.price) return a.price;
-  if (!a.address) return mustNetwork(a.net).price;
   const n = network(a.net);
+  if (!a.address) return n?.price ?? null;
   if (!n?.llama) return null;
   return `${n.llama}:${a.address}`;
 }
@@ -142,12 +143,12 @@ export function defaultAssets(): Asset[] {
 }
 
 export function allNatives(): Asset[] {
-  return NETWORKS.map(nativeAsset);
+  return allNetworks().map(nativeAsset);
 }
 
-export type CatalogRow = [string, string, string, number, number];
+export type CatalogRow = [string, string, string, number, number, string?, string?];
 
-export const CATALOG_NETS: ReadonlySet<string> = new Set(['1', '10', '25', '56', '100', '130', '137', '143', '146', '169', '204', '250', '324', '480', '1284', '1868', '2020', '2222', '5000', '8453', '9745', '42161', '42220', '43114', '57073', '59144', '81457', '534352', '7777777', 'sol', 'tron']);
+export const CATALOG_NETS: ReadonlySet<string> = new Set(['1', '10', '14', '25', '30', '56', '100', '130', '137', '143', '146', '169', '196', '204', '250', '252', '324', '480', '988', '999', '1284', '1329', '1868', '2020', '2222', '4663', '5000', '5042', '8217', '8453', '9745', '34443', '42161', '42220', '43111', '43114', '57073', '59144', '80094', '81457', '98866', '534352', '747474', '7777777', 'algo', 'apt', 'arch', 'atom', 'axl', 'baby', 'bld', 'coreum', 'dot', 'dydx', 'hash', 'init', 'inj', 'juno', 'kavacosmos', 'kuji', 'luna', 'egld', 'mantra', 'move', 'near', 'noble', 'ntrn', 'orai', 'osmo', 'rune', 'scrt', 'sol', 'strd', 'sui', 'ton', 'tron', 'vet', 'xion', 'xlm', 'xprt', 'xrp']);
 
 const catalogs = new Map<string, Promise<Asset[]>>();
 
@@ -166,9 +167,10 @@ export function loadCatalog(net: string): Promise<Asset[]> {
             symbol: row[1],
             name: known?.name ?? row[2],
             decimals: row[3],
-            icon: known?.icon,
+            icon: known?.icon ?? ((row[4] & 8) !== 0 ? `/icons/coin/${row[6] ?? row[1]}.svg` : undefined),
             logo: (row[4] & 4) !== 0,
             popular: (row[4] & 1) !== 0,
+            ...(known?.price || row[5] ? { price: known?.price ?? row[5] } : {}),
           };
         }),
       )

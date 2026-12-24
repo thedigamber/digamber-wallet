@@ -21,6 +21,7 @@ export interface OutOptions {
   accept?: string;
   timeout?: number;
   maxChars?: number;
+  open?: boolean;
 }
 
 export interface OutResult {
@@ -48,7 +49,7 @@ export async function out(url: string, opts: OutOptions = {}): Promise<OutResult
   let text = '';
   if (await hasNativeNet()) {
     try {
-      const r = await nativeHttp({ url, method, headers, body, timeout });
+      const r = await nativeHttp({ url, method, headers, body, timeout, ...(opts.open ? { open: true } : {}) });
       status = r.status;
       text = r.body;
     } catch (err) {

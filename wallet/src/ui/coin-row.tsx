@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import type { Asset } from '../chain/assets';
-import { network } from '../chain/networks';
+import { netWords, network } from '../chain/networks';
 import { AssetIcon, needsBadge } from './asset-icon';
 import { IconSearch } from './icons';
 import { Tag } from './kit';
@@ -10,9 +10,9 @@ import { spring } from './motion';
 export function coinMatches(a: Asset, q: string): boolean {
   const t = q.trim().toLowerCase();
   if (!t) return true;
-  const net = network(a.net)?.name.toLowerCase() ?? '';
-  const all = `${a.symbol} ${a.name} ${net}`.toLowerCase();
-  return t.split(/\s+/).every((w) => all.includes(w));
+  const own = `${a.symbol} ${a.name}`.toLowerCase();
+  const around = netWords(a.net);
+  return t.split(/\s+/).every((w) => own.includes(w) || around.includes(` ${w}`));
 }
 
 export function CoinRow({ asset, i = 0, onPick, trailing }: { asset: Asset; i?: number; onPick: (a: Asset) => void; trailing?: ReactNode }) {
@@ -33,7 +33,7 @@ export function CoinRow({ asset, i = 0, onPick, trailing }: { asset: Asset; i?: 
           <span className="truncate text-[16px] font-semibold">{asset.symbol}</span>
           {n && needsBadge(asset) && <Tag>{n.name}</Tag>}
         </span>
-        <span className="block truncate text-[13.5px] text-ink-3">{asset.address ? asset.name : n?.name}</span>
+        <span className="block truncate text-[13.5px] text-ink-3">{asset.address || needsBadge(asset) ? asset.name : n?.name}</span>
       </span>
       {trailing}
     </motion.button>

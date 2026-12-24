@@ -6,7 +6,7 @@ import { deriveAddresses, type Addresses, type SolPath } from '../core/keys';
 import { evmAccount, normalizePhrase } from '../core/phrase';
 import { KeyBox, addDeviceKey, changePassword as rewrapPassword, createKeyBox, removeDeviceKey, unlockWithDeviceKey, unlockWithPassword } from '../core/seal';
 import type { Asset } from '../chain/assets';
-import { network } from '../chain/networks';
+import { network, applyAddedNetworks, type AddedNetwork } from '../chain/networks';
 import { Me, WalletConfig, api } from './api';
 import { fingerprintForget, fingerprintLoad, fingerprintSave, fingerprintStatus } from './bridge';
 
@@ -37,6 +37,8 @@ export interface Prefs {
   hideBalance: boolean;
   solPath: SolPath;
   solChecked?: boolean;
+  slippage?: number;
+  ownNets?: AddedNetwork[];
 }
 
 export interface Session {
@@ -90,12 +92,14 @@ export function addressFor(addresses: Addresses | null | undefined, net: string)
   if (n.family === 'evm') return addresses.evm;
   if (n.family === 'sol') return addresses.sol;
   if (n.family === 'tron') return addresses.tron;
-  return addresses[n.coin];
+  if (n.family === 'utxo') return addresses[n.coin];
+  return addresses.more?.[net] ?? null;
 }
 
-function openSession(phrase: string, dek: Uint8Array, solPath: SolPath): Session {
+async function openSession(phrase: string, dek: Uint8Array, solPath: SolPath): Promise<Session> {
   const wallet = evmAccount(phrase);
-  const addresses = deriveAddresses(phrase, solPath);
+  const { moreAddresses } = await import('../core/more-keys');
+  const addresses: Addresses = { ...deriveAddresses(phrase, solPath), more: moreAddresses(phrase) };
   if (addresses.evm !== wallet.address) throw new Error('Key check failed');
   return { phrase, wallet, address: wallet.address, addresses, solPath, dek };
 }
@@ -122,6 +126,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (!alive) return;
       if (p) {
         prefsRef.current = { ...DEFAULT_PREFS, ...p };
+        applyAddedNetworks(prefsRef.current.ownNets ?? []);
         setPrefsState(prefsRef.current);
       }
       setStored(w || null);
@@ -159,6 +164,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const savePrefs = useCallback(async (next: Prefs) => {
+    if (next.ownNets !== prefsRef.current.ownNets) applyAddedNetworks(next.ownNets ?? []);
     prefsRef.current = next;
     setPrefsState(next);
     await idbSet('prefs', next);
@@ -169,7 +175,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const clean = normalizePhrase(phrase);
       const { box, dek } = await createKeyBox(clean, password);
       const fresh: Prefs = { ...DEFAULT_PREFS, currency: prefsRef.current.currency, appearance: prefsRef.current.appearance, solChecked: !imported };
-      const s = openSession(clean, dek, fresh.solPath);
+      const s = await openSession(clean, dek, fresh.solPath);
       const record: StoredWallet = { box, address: s.address, createdAt: Date.now(), imported };
       await idbSet('wallet', record);
       await savePrefs(fresh);
@@ -187,7 +193,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     async (password: string) => {
       if (!stored) throw new Error('No wallet on this device.');
       const { secret, dek } = await unlockWithPassword(stored.box, password);
-      setSession(openSession(secret, dek, prefsRef.current.solPath));
+      setSession(await openSession(secret, dek, prefsRef.current.solPath));
       setPhase('open');
     },
     [stored],
@@ -199,7 +205,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (!key) return false;
     try {
       const { secret, dek } = await unlockWithDeviceKey(stored.box, key);
-      setSession(openSession(secret, dek, prefsRef.current.solPath));
+      setSession(await openSession(secret, dek, prefsRef.current.solPath));
       setPhase('open');
       return true;
     } catch {
@@ -229,6 +235,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     await idbClear();
     setStored(null);
     prefsRef.current = DEFAULT_PREFS;
+    applyAddedNetworks([]);
     setPrefsState(DEFAULT_PREFS);
     setFp((f) => ({ ...f, saved: false }));
     setPhase('new');
@@ -288,7 +295,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const s = sessionRef.current;
       await savePrefs({ ...prefsRef.current, solPath: path, solChecked: true });
       if (s) {
-        const next = { ...s, addresses: deriveAddresses(s.phrase, path), solPath: path };
+        const next = { ...s, addresses: { ...deriveAddresses(s.phrase, path), more: s.addresses.more }, solPath: path };
         sessionRef.current = next;
         setSession(next);
       }

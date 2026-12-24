@@ -44,6 +44,7 @@ export interface WalletConfig {
   signInUrl: string;
   version: string;
   filmSong?: boolean;
+  swaps?: string[];
 }
 
 export interface RampAnswer {

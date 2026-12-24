@@ -5,7 +5,7 @@ import { lastFiat } from '../memo';
 const LLAMA = 'https://coins.llama.fi';
 const BINANCE_HOSTS = ['https://api.binance.com', 'https://data-api.binance.vision'];
 const FX = 'https://open.er-api.com/v6/latest/USD';
-const ID = /^(coingecko:[a-z0-9-]{1,80}|[a-z0-9_-]{2,32}:[A-Za-z0-9]{20,64})$/;
+const ID = /^(coingecko:[a-z0-9-]{1,80}|[a-z0-9_-]{2,32}:[A-Za-z0-9][A-Za-z0-9_:.-]{2,159})$/;
 const MAX_IDS = 300;
 const CHUNK = 40;
 const FIATS = ['INR', 'EUR', 'GBP', 'AED', 'SGD', 'JPY', 'PKR', 'BDT', 'NPR'];
@@ -39,6 +39,31 @@ const BINANCE: Record<string, string> = {
   'coingecko:dogecoin': 'DOGEUSDT',
   'coingecko:avalanche-2': 'AVAXUSDT',
   'coingecko:polygon-ecosystem-token': 'POLUSDT',
+  'coingecko:ripple': 'XRPUSDT',
+  'coingecko:cardano': 'ADAUSDT',
+  'coingecko:sui': 'SUIUSDT',
+  'coingecko:polkadot': 'DOTUSDT',
+  'coingecko:stellar': 'XLMUSDT',
+  'coingecko:near': 'NEARUSDT',
+  'coingecko:cosmos': 'ATOMUSDT',
+  'coingecko:aptos': 'APTUSDT',
+  'coingecko:bitcoin-cash': 'BCHUSDT',
+  'coingecko:zcash': 'ZECUSDT',
+  'coingecko:dash': 'DASHUSDT',
+  'coingecko:hedera-hashgraph': 'HBARUSDT',
+  'coingecko:algorand': 'ALGOUSDT',
+  'coingecko:vechain': 'VETUSDT',
+  'coingecko:filecoin': 'FILUSDT',
+  'coingecko:tezos': 'XTZUSDT',
+  'coingecko:ethereum-classic': 'ETCUSDT',
+  'coingecko:injective-protocol': 'INJUSDT',
+  'coingecko:celestia': 'TIAUSDT',
+  'coingecko:thorchain': 'RUNEUSDT',
+  'coingecko:blockstack': 'STXUSDT',
+  'coingecko:elrond-erd-2': 'EGLDUSDT',
+  'coingecko:fetch-ai': 'FETUSDT',
+  'coingecko:sei-network': 'SEIUSDT',
+  'coingecko:kusama': 'KSMUSDT',
 };
 
 type Obj = Record<string, unknown>;

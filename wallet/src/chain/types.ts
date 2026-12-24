@@ -11,6 +11,13 @@ export class SendError extends Error {
   }
 }
 
+const SENTENCE = /^[A-Z][^{}<>=\n]{3,200}\.$/;
+
+export function inWords(e: unknown, other: string): string {
+  if (!(e instanceof Error)) return other;
+  return e.name === 'ApiError' || e.name === 'SendError' || SENTENCE.test(e.message) ? e.message : other;
+}
+
 export interface FeeQuote {
   gasless: boolean;
   sponsor: string | null;
@@ -26,10 +33,13 @@ export interface SendPlan {
   fee: FeeQuote;
   nativeBalance: bigint;
   note: string | null;
+  memo?: string | null;
+  feeAsset?: { symbol: string; decimals: number; balance: bigint } | null;
   data: unknown;
 }
 
 export type TxState = 'pending' | 'done' | 'failed';
+export type TxSight = TxState | 'missing';
 
 export interface RemoteTx {
   hash: string;

@@ -237,6 +237,16 @@ async function tokenRoute(body: Obj): Promise<Response> {
   }
 }
 
+async function allowanceRoute(body: Obj): Promise<Response> {
+  const [owner, contract, spender] = [body.owner, body.contract, body.spender].map((v) => String(v || ''));
+  const a = toHex(owner);
+  const b = toHex(spender);
+  if (!a || !b || !toHex(contract)) return failure(400, 'Invalid request', 'VALIDATION_ERROR');
+  const r = await constant(owner, contract, 'allowance(address,address)', word(a) + word(b));
+  if (!r.ok || !/^[0-9a-f]{64}$/i.test(r.out)) throw new UpstreamError('bad allowance');
+  return json({ amount: BigInt(`0x${r.out}`).toString() });
+}
+
 async function estimateRoute(body: Obj): Promise<Response> {
   const from = String(body.from || '');
   const to = String(body.to || '');
@@ -310,6 +320,7 @@ export async function tronRoute(method: string, rest: string[], body: unknown): 
     if (method === 'POST' && op === 'account' && rest.length === 1) return await accountRoute(b);
     if (method === 'POST' && op === 'token' && rest.length === 1) return await tokenRoute(b);
     if (method === 'POST' && op === 'estimate' && rest.length === 1) return await estimateRoute(b);
+    if (method === 'POST' && op === 'allowance' && rest.length === 1) return await allowanceRoute(b);
     if (method === 'GET' && op === 'block' && rest.length === 1) return await blockRoute();
     if (method === 'POST' && op === 'broadcast' && rest.length === 1) return await broadcastRoute(b);
     if (method === 'GET' && op === 'status' && rest.length === 2) return await statusRoute(arg);

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { WALLET_VERSION } from '../app/version';
 import { motion } from 'motion/react';
 import { shortAddress } from '../chain/format';
-import { NETWORKS, network } from '../chain/networks';
+import { allNetworks, netMatches } from '../chain/networks';
+import { inWords } from '../chain/types';
 import { api } from '../app/api';
 import { copyText } from '../app/clipboard';
 import { useHoldings } from '../app/holdings';
@@ -12,7 +13,7 @@ import { useConnect } from '../connect/context';
 import { AUTO_LOCK_CHOICES, addressFor, useWallet, type Appearance } from '../app/store';
 import { NetBadge } from '../ui/asset-icon';
 import { HexMark, VAULT_FALLBACK, VaultMark } from '../ui/brand';
-import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconMove, IconPaper, IconPlus, IconTrash, IconWords, type Icon } from '../ui/icons';
+import { IconCheck, IconClock, IconCode, IconCoins, IconExternal, IconEyeOff, IconFingerprint, IconGlobe, IconKey, IconLayers, IconLink, IconLock, IconMoon, IconMove, IconPaper, IconPlus, IconSearch, IconTrash, IconWallet, IconWords, type Icon } from '../ui/icons';
 import { Button, CopyButton, Field, Group, Notice, Page, Row, Segmented, Sheet, Spinner, Toggle, useToast } from '../ui/kit';
 import { PhraseGrid, StrengthBar } from '../ui/phrase';
 
@@ -112,7 +113,8 @@ export function SettingsTab() {
           <Row leading={<Glyph icon={IconCoins} />} title="Manage coins" trailing={<Value>{h.holdings.length}</Value>} chevron onClick={() => push({ name: 'manage' })} />
           <Row leading={<Glyph icon={IconPlus} />} title="Add a custom token" chevron onClick={() => push({ name: 'addToken' })} />
           <Row leading={<Glyph icon={IconLink} />} title="Connected apps" sub="Use this wallet on other crypto sites" trailing={state.apps.length ? <Value>{state.apps.length}</Value> : undefined} chevron onClick={() => push({ name: 'apps' })} />
-          <Row leading={<Glyph icon={IconLayers} />} title="Your addresses" trailing={<Value>{NETWORKS.length} networks</Value>} chevron onClick={() => push({ name: 'addresses' })} />
+          <Row leading={<Glyph icon={IconLayers} />} title="Networks" sub="See them all, or add your own" trailing={<Value>{allNetworks().length}</Value>} chevron onClick={() => push({ name: 'networks' })} />
+          <Row leading={<Glyph icon={IconWallet} />} title="Your addresses" chevron onClick={() => push({ name: 'addresses' })} />
         </Group>
 
         <Group title="Display">
@@ -146,7 +148,7 @@ export function SettingsTab() {
                       toast.show('Wallet connected to your Vault', 'success');
                     }
                   } catch (e) {
-                    toast.show(e instanceof Error && !linked ? e.message : 'That did not work. Try again.', 'error');
+                    toast.show(linked ? 'That did not work. Try again.' : inWords(e, 'That did not work. Try again.'), 'error');
                   } finally {
                     setLinkBusy(false);
                   }
@@ -266,52 +268,63 @@ export function Addresses() {
   const { session, prefs, setSolPath } = useWallet();
   const toast = useToast();
   const [solBusy, setSolBusy] = useState(false);
-  const groups: Array<{ title: string; ids: string[]; sub: string }> = [
-    { title: 'Bitcoin', ids: ['btc'], sub: 'Native SegWit' },
-    { title: 'Ethereum and EVM networks', ids: ['1'], sub: `Same address on ${NETWORKS.filter((n) => n.family === 'evm').length} networks` },
-    { title: 'Solana', ids: ['sol'], sub: prefs.solPath === 'tw' ? 'Standard account' : 'Phantom style account' },
-    { title: 'TRON', ids: ['tron'], sub: 'TRC-20 tokens use this address' },
-    { title: 'Litecoin', ids: ['ltc'], sub: 'Native SegWit' },
-    { title: 'Dogecoin', ids: ['doge'], sub: 'Legacy address' },
+  const [q, setQ] = useState('');
+  const t = q.trim().toLowerCase();
+  const all = allNetworks();
+  const evm = all.filter((n) => n.family === 'evm');
+  const rest = all.filter((n) => n.family !== 'evm' && netMatches(n, t));
+  const evmHit = evm.filter((n) => netMatches(n, t));
+  const rows: Array<{ net: string; title: string }> = [
+    ...(evmHit.length ? [{ net: '1', title: t && evmHit.length < 4 ? evmHit.map((n) => n.name).join(', ') : `All ${evm.length} EVM networks` }] : []),
+    ...rest.map((n) => ({ net: n.id, title: n.name })),
   ];
   return (
     <Page title="Your addresses" onBack={back} large>
       <p className="px-5 text-[15px] leading-[1.55] text-ink-2">One recovery phrase, an address for each kind of network. Tap to copy.</p>
-      <Group>
-        {groups.map((g) => {
-          const a = addressFor(session?.addresses, g.ids[0]) || '';
-          return (
-            <Row
-              key={g.title}
-              leading={<NetBadge net={g.ids[0]} size={36} className="ring-0" />}
-              title={g.title}
-              sub={<span className="mono-addr text-[12.5px]">{shortAddress(a, 10, 8)}</span>}
-              trailing={<CopyButton onCopy={() => copyText(a)} label={`Copy ${g.title} address`} />}
+      <label className="mx-5 mt-4 flex h-12 items-center gap-2.5 rounded-2xl bg-sheet px-4 ring-1 ring-line">
+        <IconSearch size={19} className="text-ink-3" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search networks" aria-label="Search networks" autoComplete="off" className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-3" />
+      </label>
+      {rows.length > 0 ? (
+        <Group>
+          {rows.map((g) => {
+            const a = addressFor(session?.addresses, g.net) || '';
+            return (
+              <Row
+                key={g.net}
+                leading={<NetBadge net={g.net} size={36} className="ring-0" />}
+                title={g.title}
+                sub={<span className="mono-addr text-[12.5px]">{shortAddress(a, 10, 8)}</span>}
+                trailing={<CopyButton onCopy={() => copyText(a)} label={`Copy ${g.title} address`} />}
+              />
+            );
+          })}
+        </Group>
+      ) : (
+        <p className="px-8 py-10 text-center text-[15px] text-ink-3">No network matches this name.</p>
+      )}
+      {!t && (
+        <Group title="Solana address type" note="Pick Phantom style if you first made this wallet in Phantom or Solflare and your Solana coins do not show.">
+          <div className="p-3">
+            <Segmented
+              id="sol-path"
+              value={prefs.solPath}
+              className="w-full"
+              onChange={async (v) => {
+                if (solBusy) return;
+                setSolBusy(true);
+                await setSolPath(v);
+                setSolBusy(false);
+                toast.show('Solana address changed', 'success');
+              }}
+              options={[
+                { value: 'tw', label: 'Standard' },
+                { value: 'phantom', label: 'Phantom style' },
+              ]}
             />
-          );
-        })}
-      </Group>
-      <Group title="Solana address type" note="Pick Phantom style if you first made this wallet in Phantom or Solflare and your Solana coins do not show.">
-        <div className="p-3">
-          <Segmented
-            id="sol-path"
-            value={prefs.solPath}
-            className="w-full"
-            onChange={async (v) => {
-              if (solBusy) return;
-              setSolBusy(true);
-              await setSolPath(v);
-              setSolBusy(false);
-              toast.show('Solana address changed', 'success');
-            }}
-            options={[
-              { value: 'tw', label: 'Standard' },
-              { value: 'phantom', label: 'Phantom style' },
-            ]}
-          />
-        </div>
-      </Group>
-      <p className="px-7 pt-4 text-[13px] leading-[1.5] text-ink-3">{network('1') && `EVM networks include ${NETWORKS.filter((n) => n.family === 'evm').slice(0, 6).map((n) => n.name).join(', ')} and more.`}</p>
+          </div>
+        </Group>
+      )}
     </Page>
   );
 }

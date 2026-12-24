@@ -73,32 +73,45 @@ async function main() {
   let bad = 0;
   let localHtml = '';
   let liveHtml = '';
-  for (const path of files) {
+  const lines = new Array(files.length);
+  let next = 0;
+  let shown = 0;
+  const check = async (i) => {
+    const path = files[i];
     const local = readFileSync(join(dist, path));
     let live;
     try {
-      live = await fetchBytes(urlFor(path));
+      live = await fetchBytes(urlFor(path)).catch(() => fetchBytes(urlFor(path)));
     } catch (err) {
-      console.log(`ERROR      ${path}  (${err.message})`);
       bad += 1;
-      continue;
+      return `ERROR      ${path}  (${err.message})`;
     }
     if (path === 'index.html') {
       localHtml = local.toString('utf8');
       liveHtml = live.body.toString('utf8');
     }
     if (live.status !== 200) {
-      console.log(`MISSING    ${path}  (HTTP ${live.status})`);
       bad += 1;
-    } else if (sha256(local) !== sha256(live.body)) {
-      console.log(`DIFFERENT  ${path}`);
-      console.log(`  built ${sha256(local)}`);
-      console.log(`  live  ${sha256(live.body)}`);
-      bad += 1;
-    } else {
-      console.log(`MATCH      ${path}  ${sha256(local)}`);
+      return `MISSING    ${path}  (HTTP ${live.status})`;
     }
-  }
+    if (sha256(local) !== sha256(live.body)) {
+      bad += 1;
+      return `DIFFERENT  ${path}\n  built ${sha256(local)}\n  live  ${sha256(live.body)}`;
+    }
+    return `MATCH      ${path}  ${sha256(local)}`;
+  };
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next;
+      next += 1;
+      lines[i] = await check(i);
+      while (shown < files.length && lines[shown] !== undefined) {
+        console.log(lines[shown]);
+        shown += 1;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
   if (liveHtml) {
     const known = new Set(files);
     const extra = [...referencedFiles(liveHtml)].filter((p) => !known.has(p));

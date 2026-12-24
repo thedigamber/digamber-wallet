@@ -1,48 +1,104 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 284" fill="none" role="img" aria-label="Supported Blockchains Matrix">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" fill="none" role="img" aria-label="Built-in networks and their derivation paths">
   <defs>
-    <linearGradient id="netBg" x1="16" y1="12" x2="1184" y2="272" gradientUnits="userSpaceOnUse">
+    <linearGradient id="netBg" x1="16" y1="12" x2="1184" y2="548" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#080c14"/>
       <stop offset="100%" stop-color="#0f1624"/>
     </linearGradient>
   </defs>
 
-  <rect x="16" y="12" width="1168" height="260" rx="20" fill="url(#netBg)" stroke="#243047" stroke-width="1.5"/>
-  <text x="40" y="50" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">43 Supported Blockchains &amp; Standard BIP Derivation Paths</text>
+  <rect x="16" y="12" width="1168" height="536" rx="20" fill="url(#netBg)" stroke="#243047" stroke-width="1.5"/>
+  <text x="40" y="50" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">144 Built-In Networks &amp; Their Derivation Paths</text>
   <text x="1156" y="50" text-anchor="end" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">Compatible with Trust Wallet, MetaMask &amp; Phantom phrases</text>
 
-  <rect x="40" y="72" width="362" height="178" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
-  <rect x="56" y="88" width="116" height="22" rx="11" fill="#271b0d" stroke="#c99532" stroke-opacity="0.55"/>
-  <text x="114" y="103" text-anchor="middle" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">UTXO · 3 CHAINS</text>
-  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5">
-    <text x="56" y="138" fill="#f3f5f9" font-weight="700">Bitcoin (BTC)</text>
-    <text x="200" y="138" fill="#8f9bb3">m/84'/0'/0'/0/0</text>
-    <text x="56" y="170" fill="#f3f5f9" font-weight="700">Litecoin (LTC)</text>
-    <text x="200" y="170" fill="#8f9bb3">m/84'/2'/0'/0/0</text>
-    <text x="56" y="202" fill="#f3f5f9" font-weight="700">Dogecoin (DOGE)</text>
-    <text x="200" y="202" fill="#8f9bb3">m/44'/3'/0'/0/0</text>
+  <rect x="40" y="72" width="362" height="224" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="56" y="88" width="141" height="22" rx="11" fill="#271b0d" stroke="#c99532" stroke-opacity="0.55"/>
+  <text x="127" y="103" text-anchor="middle" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">UTXO, 6 NETWORKS</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
+    <text x="56" y="136" fill="#f3f5f9" font-weight="700">Bitcoin</text>
+    <text x="198" y="136" fill="#8f9bb3">m/84'/0'/0'/0/0</text>
+    <text x="56" y="160" fill="#f3f5f9" font-weight="700">Litecoin</text>
+    <text x="198" y="160" fill="#8f9bb3">m/84'/2'/0'/0/0</text>
+    <text x="56" y="184" fill="#f3f5f9" font-weight="700">Dogecoin</text>
+    <text x="198" y="184" fill="#8f9bb3">m/44'/3'/0'/0/0</text>
+    <text x="56" y="208" fill="#f3f5f9" font-weight="700">Bitcoin Cash</text>
+    <text x="198" y="208" fill="#8f9bb3">m/44'/145'/0'/0/0</text>
+    <text x="56" y="232" fill="#f3f5f9" font-weight="700">Dash</text>
+    <text x="198" y="232" fill="#8f9bb3">m/44'/5'/0'/0/0</text>
+    <text x="56" y="256" fill="#f3f5f9" font-weight="700">Zcash</text>
+    <text x="198" y="256" fill="#8f9bb3">m/44'/133'/0'/0/0</text>
   </g>
-  <text x="56" y="232" fill="#6e7c96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Native SegWit Bech32 (BTC/LTC) &amp; Legacy P2PKH (DOGE)</text>
-
-  <rect x="419" y="72" width="362" height="178" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
-  <rect x="435" y="88" width="146" height="22" rx="11" fill="#28121b" stroke="#fb3d63" stroke-opacity="0.55"/>
-  <text x="508" y="103" text-anchor="middle" fill="#fda4af" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">SOLANA &amp; TRON · L1</text>
-  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12.5">
-    <text x="435" y="138" fill="#f3f5f9" font-weight="700">Solana (SOL)</text>
-    <text x="565" y="138" fill="#8f9bb3">m/44'/501'/0'</text>
-    <text x="435" y="164" fill="#94a3b8" font-size="11.5">+ Phantom path (m/44'/501'/0'/0') auto-scan</text>
-    <text x="435" y="198" fill="#f3f5f9" font-weight="700">TRON (TRX)</text>
-    <text x="565" y="198" fill="#8f9bb3">m/44'/195'/0'/0/0</text>
+  <rect x="419" y="72" width="362" height="224" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="435" y="88" width="141" height="22" rx="11" fill="#10251c" stroke="#22c55e" stroke-opacity="0.55"/>
+  <text x="506" y="103" text-anchor="middle" fill="#4ade80" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">EVM, 75 NETWORKS</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
+    <text x="435" y="136" fill="#f3f5f9" font-weight="700">Every EVM</text>
+    <text x="577" y="136" fill="#8f9bb3">m/44'/60'/0'/0/0</text>
   </g>
-  <text x="435" y="232" fill="#6e7c96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Full SPL &amp; TRC-20 token transfers + live fee quotes</text>
-
-  <rect x="798" y="72" width="362" height="178" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
-  <rect x="814" y="88" width="152" height="22" rx="11" fill="#10251c" stroke="#22c55e" stroke-opacity="0.5"/>
-  <text x="890" y="103" text-anchor="middle" fill="#4ade80" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">EVM · 38 NETWORKS</text>
-  <text x="814" y="134" fill="#f3f5f9" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">Path: m/44'/60'/0'/0/0 · Multicall3</text>
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" fill="#b4bfd4">
-    <text x="814" y="162">Ethereum · BNB Chain · Base · Arbitrum · Optimism</text>
-    <text x="814" y="185">Polygon · Avalanche · Linea · zkSync Era · Scroll</text>
-    <text x="814" y="208">Blast · Monad · HyperEVM · Berachain · Sonic · Sei</text>
+  <text x="435" y="168" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Ethereum, BNB Smart Chain, Base, Arbitrum One, Polygon,</text>
+  <text x="435" y="187" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">OP Mainnet, Avalanche C-Chain, Linea, ZKsync Era, Scroll,</text>
+  <text x="435" y="206" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Sonic, Monad, HyperEVM, Berachain, Sei, Mantle, Celo,</text>
+  <text x="435" y="225" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">opBNB, Gnosis Chain, Ronin, Plasma, Robinhood Chain</text>
+  <text x="435" y="244" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">and more. Any other EVM network can be added.</text>
+  <rect x="798" y="72" width="362" height="224" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="814" y="88" width="163" height="22" rx="11" fill="#1a1630" stroke="#8b7cf6" stroke-opacity="0.55"/>
+  <text x="895" y="103" text-anchor="middle" fill="#c4b5fd" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">COSMOS, 45 NETWORKS</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
+    <text x="814" y="136" fill="#f3f5f9" font-weight="700">Most</text>
+    <text x="956" y="136" fill="#8f9bb3">m/44'/118'/0'/0/0</text>
+    <text x="814" y="160" fill="#f3f5f9" font-weight="700">THORChain, Maya</text>
+    <text x="956" y="160" fill="#8f9bb3">m/44'/931'/0'/0/0</text>
+    <text x="814" y="184" fill="#f3f5f9" font-weight="700">Injective</text>
+    <text x="956" y="184" fill="#8f9bb3">m/44'/60'/0'/0/0</text>
   </g>
-  <text x="814" y="232" fill="#6e7c96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">+ opBNB, Mantle, Gnosis, Celo, Ronin, Ink, Soneium &amp; more</text>
+  <text x="814" y="216" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Cosmos Hub, Osmosis, Celestia, dYdX, Akash, Axelar,</text>
+  <text x="814" y="235" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Juno, Stride, Noble, Kujira, Neutron, Saga and more,</text>
+  <text x="814" y="254" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">each with its own coin type where it has one</text>
+  <rect x="40" y="312" width="362" height="218" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="56" y="328" width="184" height="22" rx="11" fill="#28121b" stroke="#fb3d63" stroke-opacity="0.55"/>
+  <text x="148" y="343" text-anchor="middle" fill="#fda4af" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">SOLANA, TRON, TON, XRP</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
+    <text x="56" y="376" fill="#f3f5f9" font-weight="700">Solana</text>
+    <text x="198" y="376" fill="#8f9bb3">m/44'/501'/0'</text>
+    <text x="56" y="400" fill="#f3f5f9" font-weight="700">TRON</text>
+    <text x="198" y="400" fill="#8f9bb3">m/44'/195'/0'/0/0</text>
+    <text x="56" y="424" fill="#f3f5f9" font-weight="700">TON</text>
+    <text x="198" y="424" fill="#8f9bb3">m/44'/607'/0'</text>
+    <text x="56" y="448" fill="#f3f5f9" font-weight="700">XRP Ledger</text>
+    <text x="198" y="448" fill="#8f9bb3">m/44'/144'/0'/0/0</text>
+  </g>
+  <text x="56" y="480" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Phantom's Solana path m/44'/501'/0'/0' is found too</text>
+  <rect x="419" y="312" width="362" height="218" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="435" y="328" width="120" height="22" rx="11" fill="#0f2230" stroke="#38bdf8" stroke-opacity="0.55"/>
+  <text x="495" y="343" text-anchor="middle" fill="#7dd3fc" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">MORE NETWORKS</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
+    <text x="435" y="376" fill="#f3f5f9" font-weight="700">Sui</text>
+    <text x="577" y="376" fill="#8f9bb3">m/44'/784'/0'/0'/0'</text>
+    <text x="435" y="400" fill="#f3f5f9" font-weight="700">Aptos, Movement</text>
+    <text x="577" y="400" fill="#8f9bb3">m/44'/637'/0'/0'/0'</text>
+    <text x="435" y="424" fill="#f3f5f9" font-weight="700">Cardano</text>
+    <text x="577" y="424" fill="#8f9bb3">m/1852'/1815'/0'/0/0</text>
+    <text x="435" y="448" fill="#f3f5f9" font-weight="700">NEAR</text>
+    <text x="577" y="448" fill="#8f9bb3">m/44'/397'/0'</text>
+    <text x="435" y="472" fill="#f3f5f9" font-weight="700">Polkadot</text>
+    <text x="577" y="472" fill="#8f9bb3">m/44'/354'/0'/0'/0'</text>
+    <text x="435" y="496" fill="#f3f5f9" font-weight="700">Stellar</text>
+    <text x="577" y="496" fill="#8f9bb3">m/44'/148'/0'</text>
+  </g>
+  <rect x="798" y="312" width="362" height="218" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
+  <rect x="814" y="328" width="91" height="22" rx="11" fill="#0f2230" stroke="#38bdf8" stroke-opacity="0.55"/>
+  <text x="859" y="343" text-anchor="middle" fill="#7dd3fc" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">AND THESE</text>
+  <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
+    <text x="814" y="376" fill="#f3f5f9" font-weight="700">Algorand</text>
+    <text x="956" y="376" fill="#8f9bb3">m/44'/283'/0'/0'/0'</text>
+    <text x="814" y="400" fill="#f3f5f9" font-weight="700">Tezos</text>
+    <text x="956" y="400" fill="#8f9bb3">m/44'/1729'/0'/0'</text>
+    <text x="814" y="424" fill="#f3f5f9" font-weight="700">MultiversX</text>
+    <text x="956" y="424" fill="#8f9bb3">m/44'/508'/0'/0'/0'</text>
+    <text x="814" y="448" fill="#f3f5f9" font-weight="700">VeChain</text>
+    <text x="956" y="448" fill="#8f9bb3">m/44'/818'/0'/0/0</text>
+    <text x="814" y="472" fill="#f3f5f9" font-weight="700">Filecoin</text>
+    <text x="956" y="472" fill="#8f9bb3">m/44'/461'/0'/0/0</text>
+    <text x="814" y="496" fill="#f3f5f9" font-weight="700">Stacks</text>
+    <text x="956" y="496" fill="#8f9bb3">m/44'/5757'/0'/0/0</text>
+  </g>
 </svg>

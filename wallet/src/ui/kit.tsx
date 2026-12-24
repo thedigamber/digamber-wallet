@@ -49,6 +49,7 @@ export function Button({
   type = 'button',
   full = true,
   icon: I,
+  label,
 }: {
   children: React.ReactNode;
   kind?: Kind;
@@ -60,6 +61,7 @@ export function Button({
   type?: 'button' | 'submit';
   full?: boolean;
   icon?: Icon;
+  label?: string;
 }) {
   return (
     <motion.button
@@ -69,6 +71,7 @@ export function Button({
       aria-busy={loading || undefined}
       whileTap={disabled || loading ? undefined : { scale: 0.97 }}
       transition={spring.tap}
+      aria-label={label}
       className={cx(
         'relative inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.005em] transition-[background-color,color,opacity] duration-200 disabled:cursor-not-allowed',
         full && 'w-full',
@@ -597,11 +600,11 @@ export function useSheetDepth(): number {
   return useContext(SheetDepth).depth;
 }
 
-export function Sheet({ open, onClose, title, children, busy, hideTitle }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; busy?: boolean; hideTitle?: boolean }) {
-  return createPortal(<AnimatePresence>{open && <SheetBody key="sheet" onClose={onClose} title={title} busy={busy} hideTitle={hideTitle}>{children}</SheetBody>}</AnimatePresence>, appRoot());
+export function Sheet({ open, onClose, title, children, busy, hideTitle, flush }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; busy?: boolean; hideTitle?: boolean; flush?: boolean }) {
+  return createPortal(<AnimatePresence>{open && <SheetBody key="sheet" onClose={onClose} title={title} busy={busy} hideTitle={hideTitle} flush={flush}>{children}</SheetBody>}</AnimatePresence>, appRoot());
 }
 
-function SheetBody({ onClose, title, children, busy, hideTitle }: { onClose: () => void; title: string; children: React.ReactNode; busy?: boolean; hideTitle?: boolean }) {
+function SheetBody({ onClose, title, children, busy, hideTitle, flush }: { onClose: () => void; title: string; children: React.ReactNode; busy?: boolean; hideTitle?: boolean; flush?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const controls = useDragControls();
@@ -688,7 +691,7 @@ function SheetBody({ onClose, title, children, busy, hideTitle }: { onClose: () 
             </button>
           </div>
         </div>
-        <div className="scroll px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-2">{children}</div>
+        <div className={cx('scroll px-5 pt-2', !flush && 'pb-[calc(env(safe-area-inset-bottom)+20px)]')}>{children}</div>
       </motion.div>
     </div>
   );

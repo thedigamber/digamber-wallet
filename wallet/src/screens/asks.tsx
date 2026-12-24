@@ -4,15 +4,17 @@ import { itemFor } from '../app/activity';
 import { copyText } from '../app/clipboard';
 import { canLeave, leaveToApp } from '../app/leave';
 import { useHoldings } from '../app/holdings';
+import { useOwnNets } from '../app/own-nets';
 import type { Session } from '../app/store';
 import { nativeOf, type Asset } from '../chain/assets';
 import { evmQuote, type EvmQuote } from '../chain/evm';
 import { formatAmount, parseAmount, shortAddress, toDecimal, toNumber, trimDecimal } from '../chain/format';
 import { mustNetwork, network } from '../chain/networks';
+import { goodUrls, hostOf } from '../chain/registry';
 import { provider } from '../chain/rpc';
-import { SendError } from '../chain/types';
+import { SendError, inWords } from '../chain/types';
 import { signAsk } from '../connect/answer';
-import { hexOf } from '../connect/asks';
+import { hexOf, readSignIn } from '../connect/asks';
 import { useConnect } from '../connect/context';
 import type { Job, Offer, Pairing } from '../connect/connector';
 import { MANY_STEPS, approveData, laterUse, sureMoves, type Action, type Later, type Move, type Permission } from '../connect/decode';
@@ -113,7 +115,7 @@ function NetName({ net }: { net: string }) {
 function Address({ value }: { value: string }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <span className="mono-addr text-[13.5px]">{shortAddress(value, 8, 6)}</span>
+      <span className="mono-addr whitespace-nowrap text-[13.5px]">{shortAddress(value, 8, 6)}</span>
       <CopyButton kind="plain" className="-my-2.5 -mr-2.5" onCopy={() => copyText(value)} label="Copy address" />
     </span>
   );
@@ -388,7 +390,7 @@ function useAnswer(job: Job, session: Session, onDone: (f: Finished) => void, se
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const go = async (opts: { quote?: EvmQuote | null; title: string; record?: { net: string; change: CoinChange | null; fee?: bigint | null } }) => {
-    if (job.ask.kind === 'watch') return;
+    if (job.ask.kind === 'watch' || job.ask.kind === 'network') return;
     setWorking(true);
     setBusy(true);
     setError(null);
@@ -597,7 +599,7 @@ function EvmBody({ job, session, onDone, setBusy }: BodyProps<'evm'>) {
           setQuotedAt(Date.now());
           setFailed(null);
         },
-        (e: unknown) => alive && setFailed(e instanceof Error ? e.message : 'The network did not answer.'),
+        (e: unknown) => alive && setFailed(inWords(e, 'The network did not answer. Check your connection and try again.')),
       );
     setQuote(null);
     load();
@@ -905,6 +907,156 @@ function TronBody({ job, session, onDone, setBusy }: BodyProps<'tron'>) {
   );
 }
 
+function LineValue({ value, mono }: { value: string; mono?: boolean }) {
+  if (mono && value.length > 24) return <Address value={value} />;
+  return <span className={cx('block whitespace-pre-wrap break-words', value.length > 60 && 'text-[13.5px] leading-[1.45]')}>{value}</span>;
+}
+
+function OtherBody({ job, session, onDone, setBusy }: BodyProps<'other'>) {
+  const { ask, peer, origin } = job;
+  const h = useHoldings();
+  const [accepted, setAccepted] = useState(false);
+  const act = useAnswer(job, session, onDone, setBusy);
+  const coin = nativeOf(ask.net);
+  const risks: Risk[] = [];
+  const base = originRisk(peer, origin);
+  if (base) risks.push(base);
+  const entry = ask.what === 'message' ? readSignIn(ask.text) : null;
+  const seen = origin.host ?? peer.host;
+  if (entry && seen && entry.domain !== seen && !entry.domain.endsWith(`.${seen}`) && !seen.endsWith(`.${entry.domain}`)) risks.push({ accept: true, text: `This signs you in to ${entry.domain}, but it was sent by ${seen}. Someone may be trying to use your account.` });
+  risks.push(...ask.cautions);
+  const strong = risks.some((r) => r.accept);
+  const moves: CoinChange[] = ask.moves.map((m) => ({ token: m.asset.address, asset: m.asset, delta: m.delta }));
+  const out = moves.filter((m) => m.delta < 0n);
+  const paid = out[0] ?? moves[0] ?? null;
+  const pay = ask.to && out.length === 1 && moves.length === 1 && out[0].asset ? out[0].asset : null;
+  const signIn = ask.title === 'signIn' || entry !== null;
+  const title = ask.what === 'message' ? (signIn ? `Sign in to ${peer.name}?` : ask.title ? `Sign for ${ask.title}?` : `Sign a message for ${peer.name}?`) : pay ? `Send ${formatAmount(-out[0].delta, pay.decimals, { max: 6 })} ${pay.symbol}?` : `Confirm for ${peer.name}?`;
+  const { fee } = ask;
+  const price = fee && fee.symbol === coin.symbol ? h.priceOf(coin) : null;
+  const firm = ask.what === 'tx' || ask.grants.length > 0 || strong;
+  return (
+    <div>
+      <PeerHead peer={peer} origin={origin} title={title} />
+      {ask.text !== null && <pre className="scroll-area max-h-[34vh] overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-raised px-4 py-3.5 font-sans text-[15px] leading-[1.5] text-ink">{ask.text}</pre>}
+      {moves.length > 0 && <Changes list={moves} />}
+      {ask.what === 'tx' && !moves.length && !ask.lines.length && !ask.grants.length && <p className="rounded-2xl bg-raised px-4 py-3.5 text-[14.5px] leading-[1.5] text-ink-2">No coins move in this step.</p>}
+      {ask.grants.length > 0 && (
+        <div className={cx(moves.length > 0 && 'mt-2.5')}>
+          <PermissionList net={ask.net} list={ask.grants} most={4} />
+        </div>
+      )}
+      <div className={cx('divide-y divide-line rounded-2xl bg-raised px-4', (moves.length > 0 || ask.text !== null || ask.grants.length > 0 || (ask.what === 'tx' && !ask.lines.length)) && 'mt-2.5')}>
+        {ask.to && (
+          <Detail label="To">
+            <Address value={ask.to} />
+          </Detail>
+        )}
+        {ask.lines.map((l, i) => (
+          <Detail key={i} label={l.label}>
+            <LineValue value={l.label === 'Action' ? l.value.charAt(0).toUpperCase() + l.value.slice(1) : l.value} mono={l.mono} />
+          </Detail>
+        ))}
+        <Detail label="Network">
+          <NetName net={ask.net} />
+        </Detail>
+        {fee && (
+          <Detail label="Network fee">
+            <span className="block text-right tnum">
+              <span className="block">{`${fee.most ? 'Up to ' : ''}${formatAmount(fee.amount, fee.decimals, { max: 8 })} ${fee.symbol}`}</span>
+              {price !== null && fee.amount > 0n && <span className="block text-[13px] font-normal text-ink-3">{h.money(toNumber(fee.amount, fee.decimals) * price)}</span>}
+            </span>
+          </Detail>
+        )}
+      </div>
+      {ask.raw && (
+        <More label="Full details">
+          <pre className="max-h-[30vh] overflow-y-auto whitespace-pre-wrap break-all rounded-2xl bg-raised px-4 py-3.5 font-mono text-[12.5px] leading-[1.5] text-ink-2">{ask.raw}</pre>
+        </More>
+      )}
+      <Risks list={risks} accepted={accepted} onAccept={setAccepted} />
+      <Actions
+        label={ask.what === 'message' && !firm ? (signIn ? 'Sign in' : 'Sign') : ask.what === 'message' ? 'Hold to sign' : 'Hold to confirm'}
+        busyText={ask.send ? 'Sending' : 'Signing'}
+        hold={firm}
+        busy={act.working}
+        disabled={strong && !accepted}
+        error={act.error}
+        onGo={() => act.go({ title: ask.what === 'message' ? (signIn ? 'Signed in' : 'Message signed') : ask.send ? 'Sent' : 'Signed', record: ask.what === 'tx' ? { net: ask.net, change: paid, fee: fee && fee.symbol === coin.symbol ? fee.amount : null } : undefined })}
+        onNo={act.no}
+      />
+    </div>
+  );
+}
+
+function NetworkBody({ job, onDone, setBusy }: Omit<BodyProps<'network'>, 'session'>) {
+  const { connector } = useConnect();
+  const own = useOwnNets();
+  const { ask, peer, origin } = job;
+  const { net } = ask;
+  const [accepted, setAccepted] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const risks: Risk[] = [];
+  const base = originRisk(peer, origin);
+  if (base) risks.push(base);
+  risks.push(ask.listed ? { accept: false, text: 'This is a public network. Its coins and apps are separate from the ones you have now.' } : { accept: true, text: 'This network is not on the public list. A bad one can show wrong balances. Add it only if you trust this app.' });
+  const strong = risks.some((r) => r.accept);
+  const go = async () => {
+    setWorking(true);
+    setBusy(true);
+    setError(null);
+    try {
+      const rpc = await goodUrls(net.chainId, net.rpc);
+      if (!rpc.length) {
+        setError('This network did not answer. Try again, or reject it.');
+        return;
+      }
+      await own.add({ ...net, rpc: [...rpc, ...net.rpc.filter((u) => ask.listed && !rpc.includes(u))] });
+      const told = await connector.answerNetwork(job, net.chainId);
+      haptic('success');
+      onDone({ peer, here: job.here, title: `${net.name} added`, text: told ? (job.here ? 'You can go back to the app now.' : `Go back to ${peer.name} to continue.`) : `It is in your wallet now, but ${peer.name} could not be told. Try again in the app.` });
+      connector.finishJob(job);
+    } catch {
+      setError('That did not save. Try again.');
+    } finally {
+      setWorking(false);
+      setBusy(false);
+    }
+  };
+  return (
+    <div>
+      <PeerHead peer={peer} origin={origin} title={`Add ${net.name}?`} />
+      <div className="divide-y divide-line rounded-2xl bg-raised px-4">
+        <Detail label="Coin">{net.symbol}</Detail>
+        <Detail label="Chain ID">{net.chainId}</Detail>
+        <Detail label="RPC address">
+          <span className="break-all">{hostOf(net.rpc[0])}</span>
+        </Detail>
+        {net.explorer && (
+          <Detail label="Explorer">
+            <span className="break-all">{hostOf(net.explorer)}</span>
+          </Detail>
+        )}
+      </div>
+      <Risks list={risks} accepted={accepted} onAccept={setAccepted} />
+      <Actions label="Add network" busyText="Checking" hold={false} busy={working} disabled={strong && !accepted} error={error} onGo={go} onNo={() => connector.decline(job)} />
+    </div>
+  );
+}
+
+function ReadingBody({ peer }: { peer: Peer }) {
+  return (
+    <div className="flex flex-col items-center pb-6 pt-4 text-center">
+      <span className="inline-flex h-14 w-14 items-center justify-center text-ink">
+        <Spinner size={34} />
+      </span>
+      <h3 className="mt-4 text-[20px] font-semibold tracking-[-0.02em]">Checking the request</h3>
+      <p className="mt-1.5 max-w-[34ch] text-[15px] leading-[1.5] text-ink-2">{peer.name} asked for something. The wallet is reading what it does.</p>
+    </div>
+  );
+}
+
 function WatchBody({ job, onDone, setBusy }: Omit<BodyProps<'watch'>, 'session'>) {
   const { connector } = useConnect();
   const h = useHoldings();
@@ -1010,6 +1162,10 @@ function JobBody({ job, ...rest }: { job: Job; session: Session; onDone: (f: Fin
       return <SolBody job={job as JobOf<'sol'>} {...rest} />;
     case 'tron':
       return <TronBody job={job as JobOf<'tron'>} {...rest} />;
+    case 'other':
+      return <OtherBody job={job as JobOf<'other'>} {...rest} />;
+    case 'network':
+      return <NetworkBody job={job as JobOf<'network'>} onDone={rest.onDone} setBusy={rest.setBusy} />;
     case 'watch':
       return <WatchBody job={job as JobOf<'watch'>} onDone={rest.onDone} setBusy={rest.setBusy} />;
   }
@@ -1024,12 +1180,13 @@ export function AskSheets({ session }: { session: Session }) {
   const [finished, setFinished] = useState<Finished | null>(null);
   const shown = useRef(false);
   const kept = useRef<View | null>(null);
-  const { offer, job, pairing } = state;
+  const { offer, job, pairing, reading } = state;
 
   let view: View | null = null;
   if (finished) view = { key: 'done', title: finished.title, body: <FinishedBody finished={finished} onClose={() => setFinished(null)} />, close: () => setFinished(null) };
   else if (offer) view = { key: `offer:${offer.id}`, title: 'Connection request', body: <OfferBody offer={offer} onDone={setFinished} setBusy={setBusy} />, close: () => connector.refuse(offer) };
   else if (job) view = { key: `job:${job.id}`, title: 'Request', body: <JobBody job={job} session={session} onDone={setFinished} setBusy={setBusy} />, close: () => connector.decline(job) };
+  else if (reading) view = { key: 'reading', title: 'Request', body: <ReadingBody peer={reading} />, close: () => undefined };
   else if (pairing) view = { key: 'pairing', title: 'Connect an app', body: <PairingBody pairing={pairing} onClose={() => connector.clearPairing()} />, close: () => connector.clearPairing() };
 
   const open = view !== null && (depth === 0 || shown.current);

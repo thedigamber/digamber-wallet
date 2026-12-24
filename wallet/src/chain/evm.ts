@@ -1,4 +1,4 @@
-import { HDNodeWallet, Interface, Transaction, getAddress, isAddress, toQuantity, type JsonRpcProvider, type TransactionRequest } from 'ethers';
+import { HDNodeWallet, Interface, Transaction, decodeBytes32String, getAddress, isAddress, toQuantity, type JsonRpcProvider, type TransactionRequest } from 'ethers';
 import type { Asset } from './assets';
 import { assetKey, mayGoFree } from './assets';
 import { evmNetwork, type EvmNetwork } from './networks';
@@ -22,6 +22,8 @@ export const erc20 = new Interface([
   'function symbol() view returns (string)',
   'function name() view returns (string)',
   'function transfer(address to, uint256 amount) returns (bool)',
+  'function approve(address spender, uint256 amount) returns (bool)',
+  'function allowance(address owner, address spender) view returns (uint256)',
 ]);
 
 const FREE_GAS_CAP = 100_000n;
@@ -36,10 +38,13 @@ function net(chainId: number): EvmNetwork {
   return n;
 }
 
+const noMulticall = new Set<string>();
+
 export async function evmBalances(chainId: number, owner: string, assets: Asset[]): Promise<Map<string, bigint>> {
   const n = net(chainId);
   const out = new Map<string, bigint>();
   const CHUNK = 120;
+  const alone = noMulticall.has(n.id);
   for (let i = 0; i < assets.length; i += CHUNK) {
     const part = assets.slice(i, i + CHUNK);
     const calls = part.map((a) =>
@@ -49,7 +54,9 @@ export async function evmBalances(chainId: number, owner: string, assets: Asset[
     );
     let results: Array<{ success: boolean; returnData: string }>;
     try {
+      if (alone) throw new Error('No multicall');
       const raw = await provider(chainId).call({ to: n.multicall, data: multicall.encodeFunctionData('aggregate3', [calls]) });
+      if (raw === '0x') noMulticall.add(n.id);
       [results] = multicall.decodeFunctionResult('aggregate3', raw) as unknown as [Array<{ success: boolean; returnData: string }>];
     } catch {
       results = await Promise.all(
@@ -89,15 +96,24 @@ export async function evmReadToken(chainId: number, address: string): Promise<As
   const code = await p.getCode(target);
   if (!code || code === '0x') throw new Error(`No token contract was found at this address on ${n.name}.`);
   const calls = ['decimals', 'symbol', 'name'].map((fn) => ({ target, allowFailure: true, callData: erc20.encodeFunctionData(fn, []) }));
-  const raw = await p.call({ to: n.multicall, data: multicall.encodeFunctionData('aggregate3', [calls]) });
-  const [results] = multicall.decodeFunctionResult('aggregate3', raw) as unknown as [Array<{ success: boolean; returnData: string }>];
+  let results: Array<{ success: boolean; returnData: string }>;
+  try {
+    const raw = await p.call({ to: n.multicall, data: multicall.encodeFunctionData('aggregate3', [calls]) });
+    [results] = multicall.decodeFunctionResult('aggregate3', raw) as unknown as [Array<{ success: boolean; returnData: string }>];
+  } catch {
+    results = await Promise.all(calls.map((c) => p.call({ to: target, data: c.callData }).then((returnData) => ({ success: true, returnData }), () => ({ success: false, returnData: '0x' }))));
+  }
   const pick = (i: number, fn: string): unknown => {
     const r = results[i];
     if (!r || !r.success || r.returnData === '0x') return null;
     try {
       return erc20.decodeFunctionResult(fn, r.returnData)[0];
     } catch {
-      return null;
+      try {
+        return fn === 'decimals' ? null : decodeBytes32String(r.returnData);
+      } catch {
+        return null;
+      }
     }
   };
   const decimals = Number(pick(0, 'decimals'));
@@ -157,16 +173,20 @@ async function sponsorFor(req: TransactionRequest, gas: bigint): Promise<string 
   return null;
 }
 
+async function baseFeeNow(p: JsonRpcProvider): Promise<bigint | null> {
+  const b = (await p.send('eth_getBlockByNumber', ['latest', false])) as { baseFeePerGas?: unknown } | null;
+  return typeof b?.baseFeePerGas === 'string' && /^0x[0-9a-f]+$/i.test(b.baseFeePerGas) ? BigInt(b.baseFeePerGas) : null;
+}
+
 async function priced(n: EvmNetwork, base: TransactionRequest, gasLimit: bigint): Promise<{ request: TransactionRequest; fee: FeeQuote }> {
   const p = provider(n.chainId);
-  const [nonce, block, gasPriceHex, tipHex] = await Promise.all([
+  const [nonce, baseFee, gasPriceHex, tipHex] = await Promise.all([
     p.getTransactionCount(base.from as string, 'pending'),
-    p.getBlock('latest'),
+    baseFeeNow(p),
     p.send('eth_gasPrice', []) as Promise<string>,
     n.legacyGas ? Promise.resolve(null) : (p.send('eth_maxPriorityFeePerGas', []) as Promise<string>).catch(() => null),
   ]);
   const gasPrice = BigInt(gasPriceHex);
-  const baseFee = block?.baseFeePerGas ?? null;
 
   if (n.legacyGas || baseFee === null) {
     const request: TransactionRequest = { ...base, type: 0, gasPrice, gasLimit, nonce };
@@ -281,6 +301,39 @@ export async function evmQuote(call: EvmCall): Promise<EvmQuote> {
   return { ...(await priced(n, base, gasLimit)), nativeBalance, trouble };
 }
 
+export interface BundleCall {
+  to: string;
+  data: string;
+  value: bigint;
+  gas: bigint;
+}
+
+export async function evmBundle(chainId: number, from: string, calls: BundleCall[]): Promise<{ requests: TransactionRequest[]; fee: FeeQuote; nativeBalance: bigint }> {
+  const n = net(chainId);
+  const [nativeBalance, ...list] = await Promise.all([provider(n.chainId).getBalance(from), ...calls.map((c) => priced(n, { from, to: c.to, value: c.value, data: c.data, chainId: n.chainId }, c.gas))]);
+  const first = Number(list[0].request.nonce);
+  const requests = list.map((x, i) => ({ ...x.request, nonce: first + i }));
+  const sum = (pick: 'typical' | 'max') => list.reduce((t, x) => t + x.fee[pick], 0n);
+  return { requests, fee: { gasless: false, sponsor: null, typical: sum('typical'), max: sum('max') }, nativeBalance };
+}
+
+export async function evmAllowance(chainId: number, token: string, owner: string, spender: string): Promise<bigint> {
+  const data = erc20.encodeFunctionData('allowance', [owner, spender]);
+  const r = await provider(net(chainId).chainId).call({ to: token, data });
+  return r && r !== '0x' ? BigInt(r.slice(0, 66)) : 0n;
+}
+
+export async function evmMined(chainId: number, hash: string, limitMs = 120_000): Promise<boolean> {
+  const until = Date.now() + limitMs;
+  while (Date.now() < until) {
+    const s = await evmStatus(chainId, hash).catch(() => 'pending' as const);
+    if (s === 'done') return true;
+    if (s === 'failed') return false;
+    await new Promise((done) => setTimeout(done, 1500));
+  }
+  return false;
+}
+
 export async function evmDeliver(wallet: HDNodeWallet, chainId: number, request: TransactionRequest): Promise<string> {
   mustOwn(wallet, String(request.from));
   return deliver(wallet, provider(net(chainId).chainId), request);
@@ -295,4 +348,11 @@ export async function evmStatus(chainId: number, hash: string): Promise<'pending
   const r = await provider(chainId).getTransactionReceipt(hash);
   if (!r) return 'pending';
   return r.status === 1 ? 'done' : 'failed';
+}
+
+export async function evmSight(chainId: number, hash: string): Promise<'pending' | 'done' | 'failed' | 'missing'> {
+  const s = await evmStatus(chainId, hash);
+  if (s !== 'pending') return s;
+  const seen = await provider(chainId).send('eth_getTransactionByHash', [hash]).then(Boolean, () => true);
+  return seen ? 'pending' : 'missing';
 }

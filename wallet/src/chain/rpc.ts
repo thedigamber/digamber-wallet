@@ -1,20 +1,24 @@
 import { FetchRequest, JsonRpcProvider, Network, type FetchCancelSignal, type GetUrlResponse } from 'ethers';
 import { apiFetch } from '../net/api';
+import { evmNetwork } from './networks';
 
 const providers = new Map<string, JsonRpcProvider>();
 
-async function viaApi(path: string, req: FetchRequest, signal?: FetchCancelSignal): Promise<GetUrlResponse> {
+type Wrap = (call: string) => string;
+
+async function viaApi(path: string, req: FetchRequest, signal?: FetchCancelSignal, wrap?: Wrap): Promise<GetUrlResponse> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), req.timeout);
   signal?.addListener(() => ctrl.abort());
   try {
-    const body = req.body;
+    const raw = req.body ? new TextDecoder().decode(req.body) : undefined;
+    const body = raw && wrap ? wrap(raw) : raw;
     const res = await apiFetch(path, {
       method: req.method,
       credentials: 'omit',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: body ? new TextDecoder().decode(body) : undefined,
+      body,
       signal: ctrl.signal,
     });
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -28,18 +32,24 @@ async function viaApi(path: string, req: FetchRequest, signal?: FetchCancelSigna
   }
 }
 
-function make(path: string, chainId: number): JsonRpcProvider {
+function make(path: string, chainId: number, wrap?: Wrap): JsonRpcProvider {
   const req = new FetchRequest(new URL(path, window.location.origin).href);
   req.timeout = 25_000;
-  req.getUrlFunc = (r, signal) => viaApi(path, r, signal);
+  req.getUrlFunc = (r, signal) => viaApi(path, r, signal, wrap);
   return new JsonRpcProvider(req, Network.from(chainId), { staticNetwork: Network.from(chainId), batchMaxCount: 20, batchStallTime: 8 });
 }
 
+export function viaUrls(chainId: number, urls: string[]): JsonRpcProvider {
+  const list = JSON.stringify(urls);
+  return make('/api/own-rpc', chainId, (call) => `{"urls":${list},"call":${call}}`);
+}
+
 export function provider(chainId: number): JsonRpcProvider {
-  const key = `rpc:${chainId}`;
+  const own = evmNetwork(chainId)?.rpc;
+  const key = own ? `own:${chainId}:${own.join(' ')}` : `rpc:${chainId}`;
   let p = providers.get(key);
   if (!p) {
-    p = make(`/api/rpc/${chainId}`, chainId);
+    p = own ? viaUrls(chainId, own) : make(`/api/rpc/${chainId}`, chainId);
     providers.set(key, p);
   }
   return p;

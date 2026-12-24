@@ -82,7 +82,7 @@ interface Source {
   fees(base: string): Promise<Fees>;
   hex(base: string, txid: string): Promise<string>;
   broadcast(base: string, hex: string): Promise<string>;
-  status(base: string, txid: string): Promise<'done' | 'pending'>;
+  status(base: string, txid: string): Promise<'done' | 'pending' | 'missing'>;
   history(base: string, addr: string): Promise<Tx[]>;
 }
 
@@ -145,7 +145,7 @@ const esplora: Source = {
   },
   async status(base, txid) {
     const r = await out(`${base}/tx/${txid}/status`);
-    if (r.status === 404) return 'pending';
+    if (r.status === 404) return 'missing';
     if (!r.ok) throw new UpstreamError(`upstream ${r.status}`, r.status);
     return obj(JSON.parse(r.text)).confirmed ? 'done' : 'pending';
   },
@@ -211,7 +211,7 @@ const blockbook: Source = {
   },
   async status(base, txid) {
     const r = await out(`${base}/api/v2/tx/${txid}`);
-    if (r.status === 400 || r.status === 404) return 'pending';
+    if (r.status === 400 || r.status === 404) return 'missing';
     if (!r.ok) throw new UpstreamError(`upstream ${r.status}`, r.status);
     return Number(obj(JSON.parse(r.text)).confirmations) > 0 ? 'done' : 'pending';
   },
@@ -266,7 +266,7 @@ const blockcypher: Source = {
   },
   async status(base, txid) {
     const r = await out(`${base}/txs/${txid}?limit=1`);
-    if (r.status === 404) return 'pending';
+    if (r.status === 404) return 'missing';
     if (!r.ok) throw new UpstreamError(`upstream ${r.status}`, r.status);
     return Number(obj(JSON.parse(r.text)).confirmations) > 0 ? 'done' : 'pending';
   },
@@ -368,7 +368,8 @@ export async function utxoRoute(method: string, coin: string, rest: string[], bo
     if (method === 'GET' && op === 'status' && rest.length === 2) {
       if (!TXID.test(arg)) return failure(400, 'Invalid transaction', 'VALIDATION_ERROR');
       const txid = arg.toLowerCase();
-      return json({ status: await cache.wrap(`s:${coin}:${txid}`, 10000, () => run(coin, 'status', txid)) });
+      const s = await cache.wrap(`s:${coin}:${txid}`, 10000, () => run(coin, 'status', txid));
+      return json(s === 'missing' ? { status: 'pending', known: false } : { status: s, known: true });
     }
     if (method === 'GET' && op === 'history' && rest.length === 2) {
       if (!addrOk()) return failure(400, 'Invalid address', 'VALIDATION_ERROR');

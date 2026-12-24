@@ -5,11 +5,12 @@ import { formatAmount, formatPct, shortAddress } from '../chain/format';
 import { network, txUrl } from '../chain/networks';
 import { useHoldings, type Holding } from '../app/holdings';
 import { useNav, type Tab } from '../app/nav';
+import { takeStart } from '../app/start';
 import { useWallet } from '../app/store';
 import type { ActivityItem } from '../app/activity';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { AppSwitch, VAULT_FALLBACK } from '../ui/brand';
-import { IconBuy, IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSell, IconSend, IconSliders, IconUpRight, type Icon } from '../ui/icons';
+import { IconBuy, IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSell, IconSend, IconSliders, IconSwap, IconUpRight, type Icon } from '../ui/icons';
 import { Button, Detail, Empty, IconButton, Segmented, Sheet, Skeleton, Spinner, Tag, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { Rolling } from '../ui/number';
@@ -18,6 +19,8 @@ import { SkyLayers, useLiveHour } from '../ui/sky';
 import { skyAt } from '../ui/skymodel';
 import { SettingsTab } from './settings';
 import { ScanSheet } from './scan';
+import { SwapAdvice, SwapSteps, SwapTab, swapHeadline } from './swap';
+import type { SwapNote } from '../swap/follow';
 
 let homeSeen = false;
 
@@ -250,7 +253,7 @@ export function HomeTab() {
   );
 }
 
-const KIND_LABEL: Record<ActivityItem['kind'], string> = { sent: 'Sent', received: 'Received', toVault: 'To Vault', fromVault: 'From Vault', app: 'App' };
+const KIND_LABEL: Record<ActivityItem['kind'], string> = { sent: 'Sent', received: 'Received', toVault: 'To Vault', fromVault: 'From Vault', app: 'App', swap: 'Swap' };
 
 function dayLabel(at: number): string {
   const d = new Date(at);
@@ -267,14 +270,53 @@ function itemAsset(i: ActivityItem): Asset {
 }
 
 function isOut(kind: ActivityItem['kind']): boolean {
-  return kind === 'sent' || kind === 'toVault' || kind === 'app';
+  return kind === 'sent' || kind === 'toVault' || kind === 'app' || kind === 'swap';
 }
 
 function labelOf(item: ActivityItem): string {
+  if (item.kind === 'swap') return swapHeadline(item);
   return item.kind === 'app' ? (item.app ?? KIND_LABEL.app) : KIND_LABEL[item.kind];
 }
 
+function SwapRow({ item, onOpen, hide }: { item: ActivityItem; onOpen: (id: string) => void; hide: boolean }) {
+  const s = item.swap as SwapNote;
+  const got = BigInt(s.received ?? s.out);
+  return (
+    <motion.button type="button" layout="position" whileTap={{ scale: 0.985 }} onClick={() => onOpen(item.id)} className="flex w-full items-center gap-3.5 px-5 py-3 text-left active:bg-raised">
+      <span className="relative h-[42px] w-[42px] shrink-0">
+        <span className="absolute left-0 top-0 inline-flex">
+          <AssetIcon asset={s.from} size={28} badge={false} />
+        </span>
+        <span className="absolute bottom-0 right-0 inline-flex rounded-full ring-2 ring-sheet">
+          <AssetIcon asset={s.to} size={28} badge={false} />
+        </span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] font-semibold tracking-[-0.01em]">{labelOf(item)}</span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-3">
+          {item.status === 'pending' ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-warn">
+              <Spinner size={12} />
+              {s.phase === 'moving' ? 'On its way' : 'Pending'}
+            </span>
+          ) : (
+            <span className={cx('truncate', item.status === 'failed' && s.phase !== 'refunded' && 'font-medium text-down')}>{item.status === 'failed' && s.phase === 'failed' ? 'Failed' : `With ${s.name}`}</span>
+          )}
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className={cx('block text-[16px] font-semibold tnum', item.status === 'done' && 'text-up')}>{hide ? '••••' : `${item.status === 'done' ? '+' : ''}${formatAmount(got, s.to.decimals)} ${s.to.symbol}`}</span>
+        <span className="mt-0.5 block text-[13.5px] text-ink-3 tnum">{hide ? '••••' : `−${formatAmount(BigInt(item.amount), item.decimals)} ${item.symbol}`}</span>
+      </span>
+    </motion.button>
+  );
+}
+
 export function ActivityRow({ item, onOpen, hide }: { item: ActivityItem; onOpen: (id: string) => void; hide: boolean }) {
+  return item.kind === 'swap' && item.swap ? <SwapRow item={item} onOpen={onOpen} hide={hide} /> : <PlainRow item={item} onOpen={onOpen} hide={hide} />;
+}
+
+function PlainRow({ item, onOpen, hide }: { item: ActivityItem; onOpen: (id: string) => void; hide: boolean }) {
   const out = isOut(item.kind);
   const still = item.kind === 'app' && item.amount === '0';
   const a = useMemo(() => itemAsset(item), [item]);
@@ -325,7 +367,13 @@ export function ItemSheet({ item, onClose }: { item: ActivityItem | null; onClos
   const still = item?.kind === 'app' && item.amount === '0';
   return (
     <Sheet open={Boolean(item)} onClose={onClose} title={item ? labelOf(item) : ''}>
-      {item && n && (
+      {item?.kind === 'swap' && item.swap ? (
+        <div className="pt-1">
+          <SwapSteps item={item} />
+          <SwapAdvice item={item} />
+          <p className="mt-3 text-center text-[13.5px] text-ink-3">{new Date(item.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+        </div>
+      ) : item && n && (
         <div>
           <div className="flex flex-col items-center pb-4 pt-2">
             <AssetIcon asset={itemAsset(item)} size={56} badge={false} />
@@ -426,6 +474,7 @@ export function ActivityTab() {
 
 const TABS: Array<{ id: Tab; label: string; icon: Icon }> = [
   { id: 'home', label: 'Wallet', icon: IconHome },
+  { id: 'swap', label: 'Swap', icon: IconSwap },
   { id: 'activity', label: 'Activity', icon: IconClock },
   { id: 'settings', label: 'Settings', icon: IconGear },
 ];
@@ -446,7 +495,7 @@ function TabBar({ tab, onTab, pending }: { tab: Tab; onTab: (t: Tab) => void; pe
                 if (!active) haptic('tick');
                 onTab(t.id);
               }}
-              className={cx('relative flex h-[52px] w-[84px] flex-col items-center justify-center gap-0.5 rounded-full text-[11.5px] font-semibold transition-colors', active ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}
+              className={cx('relative flex h-[52px] w-[80px] flex-col items-center justify-center gap-0.5 rounded-full text-[11.5px] font-semibold transition-colors', active ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}
             >
               {active && <motion.span layoutId="tab-pill" transition={spring.ui} className="absolute inset-0 rounded-full bg-raised" />}
               <span className="relative">
@@ -463,9 +512,14 @@ function TabBar({ tab, onTab, pending }: { tab: Tab; onTab: (t: Tab) => void; pe
 }
 
 export function Tabs() {
-  const { tab, setTab } = useNav();
+  const { tab, setTab, push } = useNav();
   const h = useHoldings();
   const pending = h.activity.filter((i) => i.status === 'pending').length;
+  useEffect(() => {
+    const start = takeStart();
+    if (start === 'swap') setTab('swap');
+    else if (start === 'to-vault') push({ name: 'swap', toVault: true });
+  }, [push, setTab]);
   const [firstTab] = useState(tab);
   const [switched, setSwitched] = useState(false);
   if (!switched && tab !== firstTab) setSwitched(true);
@@ -473,7 +527,7 @@ export function Tabs() {
     <div className="absolute inset-0">
       <AnimatePresence>
         <motion.div key={tab} className="absolute inset-0" initial={switched || tab !== firstTab ? { opacity: 0, scale: 0.985 } : false} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
-          {tab === 'home' ? <HomeTab /> : tab === 'activity' ? <ActivityTab /> : <SettingsTab />}
+          {tab === 'home' ? <HomeTab /> : tab === 'swap' ? <SwapTab /> : tab === 'activity' ? <ActivityTab /> : <SettingsTab />}
         </motion.div>
       </AnimatePresence>
       <TabBar tab={tab} onTab={setTab} pending={pending} />

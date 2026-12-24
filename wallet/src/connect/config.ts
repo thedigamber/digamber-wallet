@@ -1,4 +1,5 @@
-import { EVM_NETWORKS } from '../chain/networks';
+import { allNetworks, network } from '../chain/networks';
+import { otherNet } from './other/chains';
 
 export const PROJECT_ID = 'fe22ac6fea20d3a20040e6a19472747f';
 export const RELAY_URL = 'wss://relay.walletconnect.org';
@@ -34,11 +35,18 @@ export const EVM_EVENTS = ['chainChanged', 'accountsChanged', 'message', 'discon
 export const SOL_METHODS = ['solana_getAccounts', 'solana_requestAccounts', 'solana_signMessage', 'solana_signTransaction', 'solana_signAllTransactions', 'solana_signAndSendTransaction'];
 export const TRON_METHODS = ['tron_signTransaction', 'tron_signMessage'];
 
-export const EVM_CHAINS = EVM_NETWORKS.map((n) => `eip155:${n.chainId}`);
+export function isEvmChain(chain: string): boolean {
+  return chain.startsWith('eip155:') && network(chain.slice(7))?.family === 'evm';
+}
+
+export function evmChains(asked: Iterable<string> = []): string[] {
+  const own = allNetworks().flatMap((n) => (n.family === 'evm' ? [`eip155:${n.chainId}`] : []));
+  return [...new Set([...own, ...[...asked].filter(isEvmChain)])];
+}
 
 export function netOfChain(chain: string): string | null {
-  if (chain.startsWith('eip155:')) return EVM_CHAINS.includes(chain) ? chain.slice(7) : null;
+  if (chain.startsWith('eip155:')) return isEvmChain(chain) ? chain.slice(7) : null;
   if (chain === SOL_CHAIN || chain === SOL_CHAIN_OLD) return 'sol';
   if (chain === TRON_CHAIN) return 'tron';
-  return null;
+  return otherNet(chain);
 }

@@ -1,7 +1,9 @@
 import { getAddress } from 'ethers';
 import { base58, bech32, bech32m } from '@scure/base';
 import { b58check } from '../core/keys';
-import { EVM_NETWORKS, mustNetwork, network, type UtxoNetwork } from './networks';
+import { algoDecode, c32Decode, cardanoDecode, filDecode, ss58Decode, ss58Encode, stellarDecode, tezosDecode, tonParse, tonText, unbech, xrpDecode, xrpXAddress } from './more/addr';
+import { coinNormal } from './more/coin-tx';
+import { NETWORKS, allNetworks, mustNetwork, network, type Network, type UtxoNetwork } from './networks';
 
 function evmOk(text: string): string | null {
   if (!/^0x[0-9a-fA-F]{40}$/.test(text)) return null;
@@ -65,6 +67,63 @@ function tronOk(text: string): boolean {
   return base58Version(text) === 0x41;
 }
 
+const NEAR_NAME = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
+
+function nearOk(t: string): boolean {
+  if (/^[0-9a-f]{64}$/.test(t)) return true;
+  return t.length >= 5 && t.length <= 64 && /\.(near|tg|sweat|aurora)$/.test(t) && NEAR_NAME.test(t);
+}
+
+function hexAddress(t: string): string | null {
+  return /^0x[0-9a-fA-F]{60,64}$/.test(t) ? `0x${t.slice(2).toLowerCase().padStart(64, '0')}` : null;
+}
+
+function moreOk(n: Network, t: string): string | null {
+  switch (n.family) {
+    case 'ton': {
+      const a = tonParse(t);
+      return a ? tonText(a, a.bounce) : null;
+    }
+    case 'xrp':
+      return xrpDecode(t) ? t : (xrpXAddress(t)?.address ?? null);
+    case 'cosmos':
+      return unbech(n.prefix, t, [20, 32]) ? t : null;
+    case 'sui':
+    case 'aptos':
+      return hexAddress(t);
+    case 'near':
+      return nearOk(t) ? t : null;
+    case 'stellar':
+      return stellarDecode(t) ? t : null;
+    case 'polkadot': {
+      const d = ss58Decode(t);
+      return d && (d.prefix === n.ss58 || d.prefix === 42 || d.prefix === 0) ? ss58Encode(n.ss58, d.pub) : null;
+    }
+    case 'cardano':
+      return cardanoDecode(t) ? t : null;
+    case 'algorand':
+      return algoDecode(t) ? t : null;
+    case 'tezos':
+      return tezosDecode(t) ? t : null;
+    case 'mvx':
+      return unbech('erd', t, [32]) ? t : null;
+    case 'vechain':
+      return evmOk(t);
+    case 'filecoin':
+      return filDecode(t) ? t : null;
+    case 'stacks': {
+      const [addr, name] = t.split('.');
+      const d = c32Decode(addr);
+      if (!d || (d.version !== 22 && d.version !== 20)) return null;
+      return name === undefined ? addr.toUpperCase() : /^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(name) ? `${addr.toUpperCase()}.${name}` : null;
+    }
+    case 'coin':
+      return coinNormal(n.kind, t);
+    default:
+      return null;
+  }
+}
+
 export function normalizeAddress(net: string, text: string): string | null {
   const n = network(net);
   const t = String(text || '').trim();
@@ -78,8 +137,18 @@ export function normalizeAddress(net: string, text: string): string | null {
       return solOk(t) ? t : null;
     case 'tron':
       return tronOk(t) ? t : null;
+    default:
+      return moreOk(n, t);
   }
 }
+
+export function hiddenTag(net: string, text: string): string | null {
+  if (net !== 'xrp') return null;
+  const x = xrpXAddress(String(text || '').trim());
+  return x && x.tag !== null ? String(x.tag) : null;
+}
+
+const SINGLE = NETWORKS.filter((n) => n.family !== 'evm' && n.family !== 'utxo' && n.family !== 'sol' && n.family !== 'tron' && n.family !== 'vechain');
 
 export function familiesFor(text: string): string[] {
   const t = String(text || '').trim();
@@ -88,7 +157,18 @@ export function familiesFor(text: string): string[] {
   for (const id of ['btc', 'ltc', 'doge'] as const) if (utxoOk(mustNetwork(id) as UtxoNetwork, t)) out.push(id);
   if (tronOk(t)) out.push('tron');
   else if (solOk(t)) out.push('sol');
+  for (const n of SINGLE) {
+    if (n.family === 'near' && /^[0-9a-f]{64}$/.test(t)) continue;
+    if (n.family === 'coin' && n.kind === 'bch' && !/^(bitcoincash:)?[qp][0-9a-z]{41}$/i.test(t)) continue;
+    if (n.family === 'filecoin' && /^0x/i.test(t)) continue;
+    if (n.family === 'polkadot' && n.ss58 !== 0 && ss58Decode(t)?.prefix !== n.ss58) continue;
+    if (moreOk(n, t)) out.push(n.id);
+  }
   return out;
+}
+
+export function netsFor(family: string): string[] {
+  return family === 'evm' ? allNetworks().filter((n) => n.family === 'evm' || n.family === 'vechain').map((n) => n.id) : [family];
 }
 
 export interface PaymentRequest {
@@ -96,9 +176,10 @@ export interface PaymentRequest {
   nets: string[];
   amount?: string;
   token?: string;
+  memo?: string;
 }
 
-const SCHEMES: Record<string, string> = { bitcoin: 'btc', litecoin: 'ltc', dogecoin: 'doge', solana: 'sol', tron: 'tron' };
+const SCHEMES: Record<string, string> = { bitcoin: 'btc', litecoin: 'ltc', dogecoin: 'doge', solana: 'sol', tron: 'tron', ton: 'ton', ripple: 'xrp', xrp: 'xrp', xrpl: 'xrp', stellar: 'xlm', cardano: 'ada', bitcoincash: 'bch', dash: 'dash', zcash: 'zec', algorand: 'algo', tezos: 'xtz', near: 'near', sui: 'sui', aptos: 'apt', cosmos: 'atom', polkadot: 'dot', filecoin: 'fil', vechain: 'vet', stacks: 'stx' };
 
 function cleanAmount(v: string | null): string | undefined {
   if (!v) return undefined;
@@ -132,14 +213,17 @@ export function parsePayment(raw: string): PaymentRequest | null {
     }
     const net = SCHEMES[scheme];
     if (!net) return null;
-    const address = normalizeAddress(net, decodeURIComponent(path));
+    const address = normalizeAddress(net, decodeURIComponent(path.replace(/^(transfer|pay)\//, '').replace(/\/$/, '')));
     if (!address) return null;
+    const memo = params.get('dt') || params.get('memo') || params.get('text') || params.get('note') || undefined;
+    if (net !== 'sol' && net !== 'tron' && network(net)?.memo) return { address, nets: [net], amount: net === 'ton' || net === 'algo' ? undefined : cleanAmount(params.get('amount')), memo: memo?.slice(0, 120) };
     const token = net === 'sol' ? params.get('spl-token') || undefined : undefined;
     return { address, nets: [net], amount: cleanAmount(params.get('amount')), token: token && solOk(token) ? token : undefined };
   }
   const fams = familiesFor(text);
   if (!fams.length) return null;
-  const nets = fams.flatMap((f) => (f === 'evm' ? EVM_NETWORKS.map((n) => n.id) : [f]));
+  const nets = fams.flatMap(netsFor);
   const address = fams[0] === 'evm' ? (evmOk(text) as string) : normalizeAddress(fams[0] === 'evm' ? '1' : fams[0], text) || text;
-  return { address, nets };
+  const tag = nets.includes('xrp') ? hiddenTag('xrp', text) : null;
+  return tag ? { address, nets, memo: tag } : { address, nets };
 }

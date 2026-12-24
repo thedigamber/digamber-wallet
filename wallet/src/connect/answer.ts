@@ -61,5 +61,7 @@ export async function signAsk(ask: Ask, session: Session, quote: EvmQuote | null
     }
     case 'tron':
       return { result: signTronTx(ask.tx, tronKey(session.phrase)), hash: ask.tx.id };
+    case 'other':
+      return ask.go(session);
   }
 }

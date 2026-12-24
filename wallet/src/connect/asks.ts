@@ -2,21 +2,15 @@ import { TypedDataEncoder, concat, getAddress, getBytes, hexlify, isAddress, isH
 import { base58 } from '@scure/base';
 import type { EvmCall } from '../chain/evm';
 import type { Addresses } from '../core/keys';
-import { EVM_CHAINS, SOL_CHAIN, SOL_CHAIN_OLD, TRON_CHAIN } from './config';
+import type { AddedNetwork } from '../chain/networks';
+import { SOL_CHAIN, SOL_CHAIN_OLD, TRON_CHAIN, isEvmChain } from './config';
 import { decodeCall, readPermissions, type Action, type Permission } from './decode';
+import { AskError } from './problem';
+import type { OtherAsk } from './other/types';
 import { isSolTxMessage, readSolTx, signsFor, type SolTx } from './solana';
 import { TronRefusal, readTronTx, type TronTx } from './tron';
 
-export class AskError extends Error {
-  code: number;
-  shown: string | null;
-  constructor(code: number, message: string, shown: string | null = null) {
-    super(message);
-    this.code = code;
-    this.shown = shown;
-    this.name = 'AskError';
-  }
-}
+export { AskError };
 
 export const REJECTED = { code: 4001, message: 'User rejected the request.' };
 
@@ -36,7 +30,14 @@ export type Ask =
   | { kind: 'typed'; chainId: number; digest: string; primaryType: string; app: string | null; contract: string | null; rows: TypedRow[]; cut: boolean; permissions: Permission[]; otherChain: number | null }
   | { kind: 'evm'; send: boolean; call: EvmCall; action: Action }
   | { kind: 'sol'; send: boolean; many: boolean; txs: SolTx[]; options: unknown }
-  | { kind: 'tron'; tx: TronTx };
+  | { kind: 'tron'; tx: TronTx }
+  | OtherAsk;
+
+export interface NetworkAsk {
+  kind: 'network';
+  net: AddedNetwork;
+  listed: boolean;
+}
 
 export interface AppRequest {
   chainId: string;
@@ -79,7 +80,7 @@ function readable(bytes: Uint8Array): string | null {
   return plain.includes('\uFFFD') && plain.split('\uFFFD').length > 1 + plain.length / 8 ? null : plain;
 }
 
-const SIGN_IN = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^\s/?#]{1,253}) wants you to sign in with your (Ethereum|Solana|TRON|Tron) account:\n([^\n]{20,64})(?:\n\n([^\n]{1,600})\n)?/;
+const SIGN_IN = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^\s/?#]{1,253}) wants you to sign in with your ([A-Za-z][A-Za-z0-9 -]{1,30}) account:\n([^\n]{10,120})(?:\n\n([^\n]{1,600})\n)?/;
 
 export function readSignIn(text: string | null): (SignIn & { account: string }) | null {
   const m = text ? SIGN_IN.exec(text) : null;
@@ -294,7 +295,7 @@ function solBytes(raw: unknown): Uint8Array {
 export function readAsk(req: AppRequest, addresses: Addresses): Ask {
   const { chainId, method } = req;
   if (chainId.startsWith('eip155:')) {
-    if (!EVM_CHAINS.includes(chainId)) throw new AskError(4902, 'This network is not supported.');
+    if (!isEvmChain(chainId)) throw new AskError(4902, 'This network is not supported.');
     const id = Number(chainId.slice(7));
     const net = String(id);
     const p = list(req.params);

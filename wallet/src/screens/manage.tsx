@@ -1,46 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { allNatives, assetKey, cleanAsset, isPopular, loadCatalog, type Asset } from '../chain/assets';
-import { NETWORKS, network, standardOf } from '../chain/networks';
+import { CATALOG_NETS, allNatives, assetKey, cleanAsset, loadCatalog, type Asset } from '../chain/assets';
+import { network, tokenStandard } from '../chain/networks';
 import { readToken } from '../chain/engine';
-import { familiesFor, normalizeAddress } from '../chain/uri';
+import { canAddTokens, netsForToken, tokenIdOf, tokenWords } from '../chain/token-id';
+import { inWords } from '../chain/types';
 import { readClipboard } from '../app/clipboard';
 import { useHoldings } from '../app/holdings';
 import { useNav } from '../app/nav';
+import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
-import { IconCheck, IconPaste, IconPlus, IconSearch } from '../ui/icons';
-import { Button, Field, IconButton, Notice, Page, Sheet, Spinner, Tag, Toggle, cx, useToast } from '../ui/kit';
+import { rankCoin, useCatalogs } from '../ui/coin-find';
+import { IconCheck, IconChevron, IconDown, IconLayers, IconPaste, IconPlus, IconSearch } from '../ui/icons';
+import { Button, Field, IconButton, Notice, Page, Spinner, Tag, Toggle, cx, useToast } from '../ui/kit';
 import { spring } from '../ui/motion';
-
-const CHIPS = ['all', 'btc', '1', '56', 'sol', 'tron', '137', '8453', '42161', '10', '43114', 'ltc', 'doge'];
-const TOKEN_NETS = NETWORKS.filter((n) => n.family !== 'utxo').map((n) => n.id);
-
-function rankOf(a: Asset, q: string): number {
-  const s = a.symbol.toLowerCase();
-  const n = a.name.toLowerCase();
-  let r = s === q ? 0 : s.startsWith(q) ? 1 : n.startsWith(q) ? 2 : s.includes(q) ? 3 : n.includes(q) ? 4 : 9;
-  if (r === 9) return 9;
-  if (!a.address) r -= 0.5;
-  if (isPopular(a)) r -= 0.25;
-  return r;
-}
-
-function useCatalogs(nets: string[], active: boolean): { assets: Asset[]; loading: boolean } {
-  const [state, setState] = useState<{ key: string; assets: Asset[]; loading: boolean }>({ key: '', assets: [], loading: false });
-  const key = nets.join(',');
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    setState((s) => ({ key, assets: s.key === key ? s.assets : [], loading: true }));
-    Promise.all(nets.map((n) => loadCatalog(n))).then((lists) => {
-      if (alive) setState({ key, assets: lists.flat(), loading: false });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [key, active]);
-  return state.key === key ? { assets: state.assets, loading: state.loading } : { assets: [], loading: active };
-}
+import { NetworkSheet, TOP_NETS } from './coin-picker';
 
 function AssetToggleRow({ a, on, onToggle, index }: { a: Asset; on: boolean; onToggle: (on: boolean) => void; index: number }) {
   const n = network(a.net);
@@ -67,12 +41,9 @@ export function Manage() {
   const [chip, setChip] = useState('all');
   const [limit, setLimit] = useState(60);
   const query = q.trim().toLowerCase();
-  const contract = useMemo(() => {
-    const t = q.trim();
-    const fams = familiesFor(t).filter((f) => f === 'evm' || f === 'sol' || f === 'tron');
-    return fams.length ? { text: t, fams } : null;
-  }, [q]);
-  const nets = chip === 'all' ? TOKEN_NETS : TOKEN_NETS.includes(chip) ? [chip] : [];
+  const [sheet, setSheet] = useState(false);
+  const contract = useMemo(() => netsForToken(q, chip === 'all' ? null : chip)[0] ?? null, [q, chip]);
+  const nets = useMemo(() => (chip === 'all' ? [...CATALOG_NETS] : CATALOG_NETS.has(chip) ? [chip] : []), [chip]);
   const wantCatalog = Boolean(query) || chip !== 'all';
   const { assets: catalog, loading } = useCatalogs(nets, wantCatalog);
   const enabled = useMemo(() => h.holdings.map((x) => x.asset), [h.holdings]);
@@ -94,9 +65,11 @@ export function Manage() {
     }
   };
 
-  const natives = useMemo(() => allNatives(), []);
+  const { prefs } = useWallet();
+  const natives = useMemo(() => allNatives(), [prefs.ownNets]);
+  const chips = chip !== 'all' && !TOP_NETS.includes(chip) ? [chip, ...TOP_NETS] : TOP_NETS;
   const inChip = (a: Asset) => chip === 'all' || a.net === chip;
-  const yours = enabled.filter(inChip).filter((a) => !query || rankOf(a, query) < 9);
+  const yours = enabled.filter(inChip).filter((a) => !query || rankCoin(a, query) < 9);
   const yoursKey = yours.map(assetKey).join('|');
 
   const results = useMemo(() => {
@@ -104,7 +77,7 @@ export function Manage() {
     const seen = new Set(yours.map(assetKey));
     const out: Asset[] = [];
     if (query) {
-      const scored = pool.map((a) => ({ a, r: rankOf(a, query) })).filter((x) => x.r < 9);
+      const scored = pool.map((a) => ({ a, r: rankCoin(a, query) })).filter((x) => x.r < 9);
       scored.sort((x, y) => x.r - y.r || (network(x.a.net)?.rank ?? 99) - (network(y.a.net)?.rank ?? 99));
       for (const { a } of scored) {
         const k = assetKey(a);
@@ -155,14 +128,19 @@ export function Manage() {
           </label>
         </div>
         <div className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto px-5">
-          {CHIPS.map((id) => {
+          <button type="button" onClick={() => setChip('all')} aria-pressed={chip === 'all'} className={cx('inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-[14px] font-semibold transition-colors', chip === 'all' ? 'bg-cta text-cta-ink' : 'bg-raised text-ink-2 hover:bg-sunken')}>
+            All
+          </button>
+          <button type="button" onClick={() => setSheet(true)} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-raised px-3.5 text-[14px] font-semibold text-ink-2 hover:bg-sunken">
+            Networks
+            <IconDown size={15} strokeWidth={2.2} />
+          </button>
+          {chips.map((id) => {
             const active = chip === id;
-            const n = network(id);
             return (
-              <button key={id} type="button" onClick={() => setChip(id)} aria-pressed={active} className={cx('relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold transition-colors', active ? 'text-cta-ink' : 'bg-raised text-ink-2 hover:bg-sunken')}>
-                {active && <motion.span layoutId="chip-pill" transition={spring.ui} className="absolute inset-0 rounded-full bg-cta" />}
-                {n && <NetBadge net={id} size={18} className="relative ring-0" />}
-                <span className="relative">{id === 'all' ? 'All' : n?.name}</span>
+              <button key={id} type="button" onClick={() => setChip(active ? 'all' : id)} aria-pressed={active} aria-label={network(id)?.name} className={cx('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold transition-colors', active ? 'bg-cta text-cta-ink' : 'bg-raised text-ink-2 hover:bg-sunken')}>
+                <NetBadge net={id} size={19} className="ring-0" />
+                {active && <span>{network(id)?.name}</span>}
               </button>
             );
           })}
@@ -172,7 +150,7 @@ export function Manage() {
       {contract && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mx-5 mt-3 rounded-2xl bg-raised p-4">
           <p className="text-[14.5px] leading-[1.5] text-ink-2">This looks like a token contract address.</p>
-          <Button size="md" kind="primary" className="mt-3" icon={IconPlus} onClick={() => nav.push({ name: 'addToken', net: contract.fams[0] === 'evm' ? (chip !== 'all' && network(chip)?.family === 'evm' ? chip : '1') : contract.fams[0] })}>
+          <Button size="md" kind="primary" className="mt-3" icon={IconPlus} onClick={() => nav.push({ name: 'addToken', net: contract, address: q.trim() })}>
             Add it as a custom token
           </Button>
         </motion.div>
@@ -202,34 +180,53 @@ export function Manage() {
             </Button>
           </div>
         )}
-        {!loading && query && results.length === 0 && yours.length === 0 && <p className="px-8 py-10 text-center text-[15px] text-ink-3">No coins match “{q.trim()}”.</p>}
+        {!loading && query && !contract && results.length === 0 && yours.length === 0 && <p className="break-words px-8 py-10 text-center text-[15px] text-ink-3">No coins match “{q.trim().slice(0, 60)}”.</p>}
       </section>
 
       <div className="mx-5 mt-6 rounded-[22px] bg-raised p-4">
         <p className="text-[15px] font-semibold">Can’t find a token?</p>
-        <p className="mt-1 text-[14px] leading-[1.5] text-ink-3">Add it with its contract address. It works for EVM networks, Solana and TRON.</p>
+        <p className="mt-1 text-[14px] leading-[1.5] text-ink-3">Add it with its contract address, on any network that has tokens.</p>
         <Button size="md" kind="secondary" className="mt-3 bg-sheet" icon={IconPlus} onClick={() => nav.push({ name: 'addToken' })}>
           Add a custom token
         </Button>
       </div>
+      <button type="button" onClick={() => nav.push({ name: 'networks' })} className="mx-5 mt-3 flex w-[calc(100%-2.5rem)] items-center gap-3.5 rounded-[22px] bg-raised p-4 text-left">
+        <IconLayers size={21} className="shrink-0 text-ink-2" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold">Networks</span>
+          <span className="mt-0.5 block text-[14px] text-ink-3">See all networks or add a new one</span>
+        </span>
+        <IconChevron size={18} className="shrink-0 text-ink-3" />
+      </button>
+      <NetworkSheet
+        open={sheet}
+        onClose={() => setSheet(false)}
+        value={chip === 'all' ? null : chip}
+        all
+        onPick={(id) => {
+          setSheet(false);
+          setChip(id ?? 'all');
+        }}
+      />
     </Page>
   );
 }
 
-export function AddToken({ net: initialNet }: { net?: string }) {
+export function AddToken({ net: initialNet, address: initialAddress }: { net?: string; address?: string }) {
   const nav = useNav();
   const h = useHoldings();
   const toast = useToast();
-  const [net, setNet] = useState(initialNet && TOKEN_NETS.includes(initialNet) ? initialNet : '1');
+  const [net, setNet] = useState(initialNet && canAddTokens(initialNet) ? initialNet : '1');
   const [picker, setPicker] = useState(false);
-  const [addr, setAddr] = useState('');
+  const [addr, setAddr] = useState(initialAddress ?? '');
   const [found, setFound] = useState<Asset | null>(null);
   const [symbol, setSymbol] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const n = network(net);
-  const valid = normalizeAddress(net, addr);
+  const valid = tokenIdOf(net, addr);
+  const words = tokenWords(net);
 
   useEffect(() => {
     setFound(null);
@@ -246,7 +243,7 @@ export function AddToken({ net: initialNet }: { net?: string }) {
         setSymbol(a.symbol);
         setName(a.name);
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : 'This token could not be read.');
+        if (alive) setError(inWords(e, 'This token could not be read.'));
       } finally {
         if (alive) setBusy(false);
       }
@@ -288,16 +285,16 @@ export function AddToken({ net: initialNet }: { net?: string }) {
           <button type="button" onClick={() => setPicker(true)} className="flex h-[54px] w-full items-center gap-3 rounded-2xl bg-sheet px-4 text-left ring-1 ring-line hover:ring-line-strong">
             <NetBadge net={net} size={26} className="ring-0" />
             <span className="flex-1 text-[16px] font-medium">{n?.name}</span>
-            <span className="text-[13px] text-ink-3">{n ? standardOf(n) : ''}</span>
+            <span className="text-[13px] text-ink-3">{n ? tokenStandard(n) : ''}</span>
           </button>
         </div>
         <Field
-          label="Contract address"
+          label={words.label}
           value={addr}
           onChange={(v) => setAddr(v.trim())}
           mono
-          placeholder={n?.family === 'sol' ? 'Mint address' : n?.family === 'tron' ? 'T...' : '0x...'}
-          error={addr && !valid ? `This is not a ${n?.name} contract address.` : error}
+          placeholder={words.sample}
+          error={addr && !valid ? `This is not how a token is written on ${n?.name}.` : error}
           trailing={
             <IconButton
               label="Paste"
@@ -340,29 +337,16 @@ export function AddToken({ net: initialNet }: { net?: string }) {
         </AnimatePresence>
         <Notice tone="warn">Anyone can create a token and give it any name, including fake copies of real coins. Add only tokens you trust.</Notice>
       </div>
-      <Sheet open={picker} onClose={() => setPicker(false)} title="Network">
-        <div className="space-y-0.5">
-          {TOKEN_NETS.map((id) => {
-            const x = network(id);
-            if (!x) return null;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setNet(id);
-                  setPicker(false);
-                }}
-                className="flex h-[52px] w-full items-center gap-3 rounded-2xl px-3 text-left hover:bg-raised"
-              >
-                <NetBadge net={id} size={28} className="ring-0" />
-                <span className="flex-1 text-[16px] font-medium">{x.name}</span>
-                {id === net && <IconCheck size={18} className="text-up" />}
-              </button>
-            );
-          })}
-        </div>
-      </Sheet>
+      <NetworkSheet
+        open={picker}
+        onClose={() => setPicker(false)}
+        value={net}
+        only={canAddTokens}
+        onPick={(id) => {
+          if (id) setNet(id);
+          setPicker(false);
+        }}
+      />
     </Page>
   );
 }

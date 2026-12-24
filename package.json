@@ -1,6 +1,6 @@
 {
   "name": "digamber-wallet",
-  "version": "2.5.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Digamber Wallet: a multi-chain crypto wallet where the recovery phrase and private keys are created, encrypted and kept on your own device.",
   "license": "GPL-3.0-only",

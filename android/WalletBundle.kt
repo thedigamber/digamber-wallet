@@ -13,8 +13,6 @@ import java.io.IOException
  */
 class WalletBundle(private val assets: AssetManager) {
 
-    private val files: Set<String> by lazy { list(ROOT).toSet() }
-
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
         if (!UrlRules.isWalletOrigin(url)) return null
@@ -22,7 +20,7 @@ class WalletBundle(private val assets: AssetManager) {
         val path = url.encodedPath?.let(::decode) ?: return notFound()
         if (path.contains("..") || path.contains('\\') || path.contains('\u0000')) return notFound()
         val name = if (path == "/" || path.isEmpty()) INDEX else path.removePrefix("/")
-        val known = name in files
+        val known = has(name)
         if (!known && (path.startsWith("/api/") || path.startsWith("/media/"))) return null
         if (method != "GET" && method != "HEAD") return if (known) notFound() else null
         val file = when {
@@ -66,24 +64,12 @@ class WalletBundle(private val assets: AssetManager) {
             ByteArrayInputStream("Not found".toByteArray()),
         )
 
-    private fun list(dir: String): List<String> {
-        val names = try {
-            assets.list(dir) ?: emptyArray()
+    private fun has(name: String): Boolean =
+        try {
+            assets.open("$ROOT/$name").use { true }
         } catch (e: IOException) {
-            emptyArray()
+            false
         }
-        val out = mutableListOf<String>()
-        for (name in names) {
-            val full = "$dir/$name"
-            val inner = try {
-                assets.list(full) ?: emptyArray()
-            } catch (e: IOException) {
-                emptyArray()
-            }
-            if (inner.isEmpty()) out.add(full.removePrefix("$ROOT/")) else out.addAll(list(full))
-        }
-        return out
-    }
 
     private fun decode(path: String): String? =
         try {

@@ -3,8 +3,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { VAULT_COIN, isNative, mayGoFree, nativeOf, sameAsset, type Asset } from '../chain/assets';
 import { formatAmount, parseAmount, shortAddress, toDecimal, toNumber, trimDecimal } from '../chain/format';
 import { mustNetwork, network, txUrl } from '../chain/networks';
-import { normalizeAddress, parsePayment } from '../chain/uri';
+import { memoKind, memoProblem, memoWords } from '../chain/memo';
+import { hiddenTag, normalizeAddress, parsePayment } from '../chain/uri';
 import { SendError, checkPlan, maxSendable, planSend, sendPlan, type SendPlan } from '../chain/engine';
+import { inWords } from '../chain/types';
 import { itemFor } from '../app/activity';
 import { api, type VaultInfo } from '../app/api';
 import { readClipboard } from '../app/clipboard';
@@ -104,7 +106,7 @@ function PickRow({ h, index, onPick, hide }: { h: Holding; index: number; onPick
   );
 }
 
-function ToStep({ asset, value, onChange, onNext, vault }: { asset: Asset; value: string; onChange: (v: string) => void; onNext: (address: string) => void; vault: VaultInfo | null }) {
+function ToStep({ asset, value, memo, onChange, onMemo, onNext, vault }: { asset: Asset; value: string; memo: string; onChange: (v: string) => void; onMemo: (v: string) => void; onNext: (address: string) => void; vault: VaultInfo | null }) {
   const h = useHoldings();
   const { addressOf } = useWallet();
   const [scan, setScan] = useState(false);
@@ -119,7 +121,7 @@ function ToStep({ asset, value, onChange, onNext, vault }: { asset: Asset; value
       : me && addr === normalizeAddress(asset.net, me)
         ? 'This is the address of this wallet.'
         : isVault && !sameAsset(asset, VAULT_COIN)
-          ? 'Your Vault takes only USDT on BNB Chain. Other coins sent to this address can be lost.'
+          ? 'Your Vault takes only USDT on BNB Smart Chain. Other coins sent to this address can be lost.'
           : null;
   const recent = useMemo(() => {
     const seen = new Set<string>();
@@ -134,9 +136,15 @@ function ToStep({ asset, value, onChange, onNext, vault }: { asset: Asset; value
     }
     return out;
   }, [h.activity, asset.net]);
+  const kind = memoKind(asset.net);
+  const words = memoWords(asset.net);
+  const memoError = kind ? memoProblem(asset.net, memo) : null;
   const take = (text: string) => {
     const req = parsePayment(text);
-    onChange(req && req.nets.includes(asset.net) ? req.address : text.trim());
+    const mine = req && req.nets.includes(asset.net) ? req : null;
+    onChange(mine ? mine.address : text.trim());
+    const tag = kind ? (mine?.memo ?? hiddenTag(asset.net, text)) : null;
+    if (tag) onMemo(tag);
   };
   return (
     <div className="flex h-full flex-col">
@@ -186,6 +194,25 @@ function ToStep({ asset, value, onChange, onNext, vault }: { asset: Asset; value
             </motion.p>
           )}
         </AnimatePresence>
+        {kind && (
+          <div className="mt-5">
+            <label htmlFor="send-memo" className="block px-1 text-[14px] font-medium text-ink-2">
+              {words.label} <span className="text-ink-3">(only if they gave you one)</span>
+            </label>
+            <input
+              id="send-memo"
+              value={memo}
+              onChange={(e) => onMemo(e.target.value)}
+              inputMode={kind === 'tag' ? 'numeric' : 'text'}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder={words.sample}
+              className={cx('mt-2 h-[54px] w-full rounded-2xl bg-sheet px-4 text-[15.5px] outline-none ring-1 transition-shadow placeholder:text-ink-3', memoError ? 'ring-down/70' : 'ring-line focus:ring-2 focus:ring-focus')}
+            />
+            <p className={cx('mt-2 px-1 text-[13.5px] leading-[1.45]', memoError ? 'text-down' : 'text-ink-3')}>{memoError ?? `Exchanges use it to find your account. Without the ${words.label.toLowerCase()} they show, coins sent to them can be lost.`}</p>
+          </div>
+        )}
         {recent.length > 0 && !value && (
           <section className="mt-7">
             <h2 className="px-1 pb-1 text-[13.5px] font-medium text-ink-3">Recent</h2>
@@ -200,7 +227,7 @@ function ToStep({ asset, value, onChange, onNext, vault }: { asset: Asset; value
         <Notice className="mt-6">Make sure the address is for {n.name}. Coins sent on the wrong network cannot be brought back.</Notice>
       </div>
       <div className="shrink-0 px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-        <Button disabled={!addr || Boolean(error)} onClick={() => addr && onNext(addr)}>
+        <Button disabled={!addr || Boolean(error) || Boolean(memoError)} onClick={() => addr && onNext(addr)}>
           Continue
         </Button>
       </div>
@@ -261,7 +288,7 @@ function applyKey(text: string, k: string, maxFrac: number): string {
   return text + k;
 }
 
-function AmountStep({ asset, to, initial, onReview, vault }: { asset: Asset; to: string; initial?: string; onReview: (plan: SendPlan) => void; vault: VaultInfo | null }) {
+function AmountStep({ asset, to, memo, initial, onReview, vault }: { asset: Asset; to: string; memo: string | null; initial?: string; onReview: (plan: SendPlan) => void; vault: VaultInfo | null }) {
   const h = useHoldings();
   const { addressOf, config } = useWallet();
   const n = mustNetwork(asset.net);
@@ -299,7 +326,7 @@ function AmountStep({ asset, to, initial, onReview, vault }: { asset: Asset; to:
     if (!raw || raw <= 0n || over || under) return;
     let alive = true;
     const t = window.setTimeout(() => {
-      planSend({ asset, from, to, amount: raw, allowGasless })
+      planSend({ asset, from, to, amount: raw, allowGasless, memo })
         .then((p) => alive && setPreview(p))
         .catch(() => undefined);
     }, 450);
@@ -307,7 +334,7 @@ function AmountStep({ asset, to, initial, onReview, vault }: { asset: Asset; to:
       alive = false;
       window.clearTimeout(t);
     };
-  }, [raw, over, under, asset, from, to, allowGasless]);
+  }, [raw, over, under, asset, from, to, memo, allowGasless]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -343,7 +370,7 @@ function AmountStep({ asset, to, initial, onReview, vault }: { asset: Asset; to:
     setMaxBusy(true);
     setError(null);
     try {
-      const max = await maxSendable({ asset, from, to, balance, allowGasless });
+      const max = await maxSendable({ asset, from, to, balance, allowGasless, memo });
       if (max <= 0n) {
         setError(isNative(asset) ? `Your ${asset.symbol} is not enough to cover the network fee.` : 'Nothing to send yet.');
         return;
@@ -362,7 +389,7 @@ function AmountStep({ asset, to, initial, onReview, vault }: { asset: Asset; to:
     setBusy(true);
     setError(null);
     try {
-      const p = preview && preview.amount === raw ? preview : await planSend({ asset, from, to, amount: raw, allowGasless });
+      const p = preview && preview.amount === raw ? preview : await planSend({ asset, from, to, amount: raw, allowGasless, memo });
       checkPlan(p, balance);
       onReview(p);
     } catch (e) {
@@ -379,7 +406,7 @@ function AmountStep({ asset, to, initial, onReview, vault }: { asset: Asset; to:
     if (unit === 'coin') return raw ? h.money(toNumber(raw, asset.decimals) * (price as number)) : h.money(0);
     return `${raw ? formatAmount(raw, asset.decimals) : '0'} ${asset.symbol}`;
   })();
-  const feeLine = preview ? (preview.fee.gasless ? 'Network fee paid by Digamber' : `Network fee about ${formatAmount(preview.fee.typical, n.decimals, { max: 6 })} ${n.symbol}`) : null;
+  const feeLine = preview ? (preview.fee.gasless ? 'Network fee paid by Digamber' : `Network fee about ${formatAmount(preview.fee.typical, preview.feeAsset?.decimals ?? n.decimals, { max: 6 })} ${preview.feeAsset?.symbol ?? n.symbol}`) : null;
   const size = display.length > 12 ? 'text-[40px]' : display.length > 9 ? 'text-[50px]' : 'text-[62px]';
 
   return (
@@ -469,13 +496,14 @@ export function FeeText({ plan }: { plan: SendPlan }) {
   const n = mustNetwork(plan.asset.net);
   const h = useHoldings();
   if (plan.fee.gasless) return <span className="text-up">Free, paid by Digamber</span>;
-  const p = h.priceOf(nativeOf(n.id));
+  const p = plan.feeAsset ? null : h.priceOf(nativeOf(n.id));
+  const decimals = plan.feeAsset?.decimals ?? n.decimals;
   return (
     <span className="text-right tnum">
       <span className="block">
-        {formatAmount(plan.fee.typical, n.decimals, { max: 6 })} {n.symbol}
+        {formatAmount(plan.fee.typical, decimals, { max: 6 })} {plan.feeAsset?.symbol ?? n.symbol}
       </span>
-      {p !== null && <span className="block text-[13px] font-normal text-ink-3">{h.money(toNumber(plan.fee.typical, n.decimals) * p)}</span>}
+      {p !== null && <span className="block text-[13px] font-normal text-ink-3">{h.money(toNumber(plan.fee.typical, decimals) * p)}</span>}
     </span>
   );
 }
@@ -492,6 +520,7 @@ export function Send({ asset: initialAsset, to: initialTo, amount: initialAmount
   const [stepped, setStepped] = useState(false);
   const [dir, setDir] = useState(1);
   const [to, setTo] = useState(initialTo ? (pre?.address ?? initialTo) : '');
+  const [memo, setMemo] = useState(pre?.memo ?? '');
   const [plan, setPlan] = useState<SendPlan | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -533,7 +562,7 @@ export function Send({ asset: initialAsset, to: initialTo, amount: initialAmount
       setDone({ hash, plan, vault: isVault });
       go('done', 1);
     } catch (e) {
-      setError(e instanceof SendError ? e.message : e instanceof Error && e.message ? e.message : 'The payment was not sent. Try again.');
+      setError(inWords(e, 'The payment was not sent. Check your activity, then try again.'));
     } finally {
       setSending(false);
     }
@@ -556,13 +585,14 @@ export function Send({ asset: initialAsset, to: initialTo, amount: initialAmount
                   if (to && normalizeAddress(a.net, to)) go('amount', 1);
                   else {
                     setTo('');
+                    setMemo('');
                     go('to', 1);
                   }
                 }}
               />
             )}
-            {step === 'to' && asset && <ToStep asset={asset} value={to} onChange={setTo} vault={vault} onNext={(a) => (setTo(a), go('amount', 1))} />}
-            {step === 'amount' && asset && <AmountStep asset={asset} to={to} initial={initialAmount} vault={vault} onReview={setPlan} />}
+            {step === 'to' && asset && <ToStep asset={asset} value={to} memo={memo} onChange={setTo} onMemo={setMemo} vault={vault} onNext={(a) => (setTo(a), go('amount', 1))} />}
+            {step === 'amount' && asset && <AmountStep asset={asset} to={to} memo={memoKind(asset.net) && memo.trim() ? memo.trim() : null} initial={initialAmount} vault={vault} onReview={setPlan} />}
             {step === 'done' && done && (
               <Sent asset={done.plan.asset} amount={done.plan.amount} to={done.plan.to} hash={done.hash} title={done.vault ? 'On its way to your Vault' : 'Sent'} note={done.vault ? 'Your Vault adds it to your balance after the network confirms it.' : undefined} onDone={() => nav.back()} />
             )}
@@ -593,6 +623,11 @@ function ReviewSheet({ plan, onClose, onConfirm, sending, error }: { plan: SendP
             <Detail label="To">
               <span className="mono-addr text-[13.5px]">{shortAddress(plan.to, 10, 8)}</span>
             </Detail>
+            {plan.memo && (
+              <Detail label={memoWords(plan.asset.net).label}>
+                <span className="break-all">{plan.memo}</span>
+              </Detail>
+            )}
             <Detail label="Network">
               <span className="inline-flex items-center gap-2">
                 <NetBadge net={n.id} size={18} className="ring-0" />

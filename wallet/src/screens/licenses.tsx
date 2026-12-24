@@ -3,7 +3,7 @@ import { useNav, type Paper } from '../app/nav';
 import { Button, Group, Page, Row, Skeleton } from '../ui/kit';
 import { IconRefresh } from '../ui/icons';
 
-const PAPERS: Record<Paper, string> = { walletconnect: 'WalletConnect', libraries: 'Open-source libraries', 'fonts-and-icons': 'Fonts and icons' };
+const PAPERS: Record<Paper, string> = { walletconnect: 'WalletConnect', libraries: 'Open-source libraries', 'fonts-and-icons': 'Fonts, icons and network lists' };
 
 export function Licenses() {
   const { back, push } = useNav();

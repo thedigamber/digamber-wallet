@@ -1,7 +1,8 @@
 import { idbGet, idbSet } from '../core/idb';
 import { assetKey, logoPath, type Asset } from '../chain/assets';
+import type { SwapNote } from '../swap/follow';
 
-export type ActivityKind = 'sent' | 'received' | 'toVault' | 'fromVault' | 'app';
+export type ActivityKind = 'sent' | 'received' | 'toVault' | 'fromVault' | 'app' | 'swap';
 export type ActivityStatus = 'pending' | 'done' | 'failed';
 
 export interface ActivityItem {
@@ -21,6 +22,7 @@ export interface ActivityItem {
   fee?: string | null;
   remote?: boolean;
   app?: string;
+  swap?: SwapNote;
 }
 
 interface LegacyItem extends Partial<ActivityItem> {
@@ -55,6 +57,7 @@ function upgrade(raw: LegacyItem): ActivityItem | null {
     gasless: Boolean(raw.gasless),
     fee: raw.fee ?? null,
     ...(raw.app ? { app: raw.app } : {}),
+    ...(raw.kind === 'swap' && raw.swap?.to?.net && raw.swap.from?.net ? { swap: raw.swap } : {}),
   };
 }
 
@@ -115,6 +118,8 @@ export function findArrivals(prev: Record<string, string> | null, next: Map<stri
     if (!asset || skipNets.has(asset.net)) return;
     const waitingVault = items.find((i) => i.kind === 'fromVault' && i.status === 'pending' && i.asset === k);
     if (waitingVault) return;
+    const ownSwap = items.find((i) => i.kind === 'swap' && i.swap && assetKey(i.swap.to) === k && (i.status === 'pending' || Date.now() - i.at < 3 * 3600_000));
+    if (ownSwap) return;
     out.push(itemFor('received', asset, gain, { status: 'done' }));
   });
   return out;

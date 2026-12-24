@@ -87,10 +87,10 @@ export function Apps() {
       large
       footer={
         <div className="flex gap-2.5">
-          <Button icon={IconScan} onClick={() => setPanel('scan')}>
+          <Button icon={IconScan} className="px-4!" onClick={() => setPanel('scan')}>
             Scan code
           </Button>
-          <Button kind="secondary" icon={IconPaste} className="bg-pill!" onClick={paste}>
+          <Button kind="secondary" icon={IconPaste} className="bg-pill! px-4!" onClick={paste}>
             Paste link
           </Button>
         </div>

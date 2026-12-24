@@ -21,6 +21,7 @@ export interface Addresses {
   doge: string;
   sol: string;
   tron: string;
+  more?: Record<string, string>;
 }
 
 export function seedOf(phrase: string): Uint8Array {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { VAULT_COIN, assetKey, priceId, sameAsset, type Asset } from '../chain/assets';
 import { formatAmount, formatPct, shortAddress } from '../chain/format';
-import { addressUrl, mustNetwork, standardOf, tokenUrl } from '../chain/networks';
+import { addressUrl, fullName, mustNetwork, tokenUrl } from '../chain/networks';
 import { api, type ChartRange } from '../app/api';
 import { copyText } from '../app/clipboard';
 import { useHoldings } from '../app/holdings';
@@ -10,7 +10,7 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { PriceChart, type Point } from '../ui/chart';
-import { IconBuy, IconExternal, IconMove, IconReceive, IconSend } from '../ui/icons';
+import { IconBuy, IconExternal, IconMove, IconReceive, IconSend, IconSwap } from '../ui/icons';
 import { Button, CopyButton, Detail, Page, Segmented, Skeleton, Tag, cx } from '../ui/kit';
 import { spring } from '../ui/motion';
 import { Rolling } from '../ui/number';
@@ -92,7 +92,7 @@ export function Coin({ asset }: { asset: Asset }) {
             <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.02em]">{asset.name}</h1>
             <div className="mt-1 flex items-center gap-1.5 text-[14px] text-ink-3">
               <span className="font-medium">{asset.symbol}</span>
-              {asset.address ? <Tag>{`${n.name} ${standardOf(n)}`}</Tag> : needsBadge(asset) ? <Tag>{n.name}</Tag> : null}
+              {asset.address ? <Tag>{fullName(n)}</Tag> : needsBadge(asset) ? <Tag>{n.name}</Tag> : null}
             </div>
           </div>
         </motion.div>
@@ -156,6 +156,9 @@ export function Coin({ asset }: { asset: Asset }) {
               Receive
             </Button>
           </div>
+          <Button size="md" kind="secondary" icon={IconSwap} className="mt-2.5 bg-sheet" onClick={() => nav.push(raw > 0n ? { name: 'swap', from: asset } : { name: 'swap', to: asset })}>
+            Swap
+          </Button>
           {sameAsset(asset, VAULT_COIN) && (
             <Button size="md" kind="secondary" icon={IconMove} className="mt-2.5 bg-sheet" onClick={() => nav.push({ name: 'transfer' })}>
               Move to or from Vault

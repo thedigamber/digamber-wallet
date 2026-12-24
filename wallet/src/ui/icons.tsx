@@ -16,6 +16,7 @@ function make(paths: React.ReactNode): Icon {
 export const IconReceive = make(<><path d="M12 4v11" /><path d="m7 10.5 5 5 5-5" /><path d="M5 20h14" /></>);
 export const IconSend = make(<><path d="M12 20V9" /><path d="m7 13.5 5-5 5 5" /><path d="M5 4h14" /></>);
 export const IconMove = make(<><path d="M7 3.5 3.5 7 7 10.5" /><path d="M3.5 7H16" /><path d="m17 13.5 3.5 3.5-3.5 3.5" /><path d="M20.5 17H8" /></>);
+export const IconSwap = make(<><path d="M4 8.5h14" /><path d="m14.5 5 3.5 3.5-3.5 3.5" /><path d="M20 15.5H6" /><path d="M9.5 12 6 15.5 9.5 19" /></>);
 export const IconFlip = make(<><path d="M8 4v16" /><path d="m4.5 7.5 3.5-3.5 3.5 3.5" /><path d="M16 20V4" /><path d="m12.5 16.5 3.5 3.5 3.5-3.5" /></>);
 export const IconScan = make(<><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5" /><path d="M15.5 4H18a2 2 0 0 1 2 2v2.5" /><path d="M20 15.5V18a2 2 0 0 1-2 2h-2.5" /><path d="M8.5 20H6a2 2 0 0 1-2-2v-2.5" /><path d="M7.5 12h9" /></>);
 export const IconCopy = make(<><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6a2 2 0 0 1 2-2h8" /></>);
@@ -52,6 +53,7 @@ export const IconFingerprint = make(
     <path d="M15.4 18.2c-.3 1-.7 1.9-1.2 2.8" />
   </>,
 );
+export const IconWallet = make(<><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17v3" /><rect x="4" y="7.5" width="16.5" height="12" rx="2.5" /><path d="M20.5 11.5H17a2 2 0 0 0 0 4h3.5" /></>);
 export const IconSearch = make(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>);
 export const IconSliders = make(<><path d="M4 7h9" /><path d="M17 7h3" /><circle cx="15" cy="7" r="2" /><path d="M4 17h3" /><path d="M11 17h9" /><circle cx="9" cy="17" r="2" /></>);
 export const IconUpRight = make(<><path d="M7 17 17 7" /><path d="M8.5 7H17v8.5" /></>);

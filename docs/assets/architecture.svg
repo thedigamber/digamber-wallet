@@ -24,7 +24,7 @@
 
     <rect x="40" y="220" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
     <text x="56" y="242" fill="#f3f5f9" font-size="13.5" font-weight="600">Multi-Chain Client-Side Transaction Signing</text>
-    <text x="56" y="260" fill="#94a3b8" font-size="12">ethers v6 (EVM) · @scure/btc-signer (BTC/LTC/DOGE) · @noble/curves (SOL/TRON)</text>
+    <text x="56" y="260" fill="#94a3b8" font-size="12">ethers v6 (EVM) · @scure/btc-signer (BTC/LTC/DOGE) · @noble/curves (all others)</text>
 
     <rect x="40" y="280" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
     <text x="56" y="302" fill="#f3f5f9" font-size="13.5" font-weight="600">Android Biometric Keystore (WalletKeys.kt)</text>
@@ -45,14 +45,14 @@
 
     <rect x="636" y="160" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
     <text x="652" y="182" fill="#f3f5f9" font-size="13.5" font-weight="600">Same-Origin Blockchain Proxy Routes (/api/...)</text>
-    <text x="652" y="200" fill="#94a3b8" font-size="12">/api/rpc/&lt;id&gt; · /api/sol · /api/utxo/... · /api/tron/... · /api/prices/... · /api/logo/... · /api/ramp</text>
+    <text x="652" y="200" fill="#94a3b8" font-size="12">/api/rpc/&lt;id&gt; · /api/sol · /api/utxo · /api/tron · /api/prices · /api/logo · /api/ramp · /api/go</text>
 
     <rect x="636" y="220" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
-    <text x="652" y="242" fill="#f3f5f9" font-size="13.5" font-weight="600">Free USDT &amp; USDC Sends on BNB Chain (/api/gasless/56)</text>
+    <text x="652" y="242" fill="#f3f5f9" font-size="13.5" font-weight="600">Free USDT &amp; USDC Sends on BNB Smart Chain (/api/gasless/56)</text>
     <text x="652" y="260" fill="#94a3b8" font-size="12">Connected wallets only, up to 20 a day via NodeReal MegaFuel; signature stays local</text>
 
     <rect x="636" y="280" width="524" height="50" rx="10" fill="#131a2a" stroke="#222d44" stroke-width="1"/>
     <text x="652" y="302" fill="#f3f5f9" font-size="13.5" font-weight="600">Byte-for-Byte Deterministic Live Verification</text>
-    <text x="652" y="320" fill="#94a3b8" font-size="12">npm run verify matches all 146 live files on wallet.digamber.in SHA-256 against this source</text>
+    <text x="652" y="320" fill="#94a3b8" font-size="12">npm run verify matches all 752 live files on wallet.digamber.in SHA-256 against this source</text>
   </g>
 </svg>

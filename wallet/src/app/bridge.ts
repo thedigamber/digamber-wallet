@@ -171,6 +171,8 @@ export interface NativeHttpRequest {
   method: string;
   headers: Record<string, string>;
   body?: string;
+  b64?: boolean;
+  open?: boolean;
   timeout: number;
   binary?: boolean;
 }

@@ -2,15 +2,22 @@
 //! from inside the app, so the wallet opens and works without the website. Only /api/ and the /media/ files that are not
 //! in the app go to the network.
 //!
-//! The wallet talks to the app through window.dvKeys (the same bridge as in the Android app). When Digamber's server cannot
-//! be reached, the wallet asks the public blockchain services directly through the app ({"op":"http"}): only https addresses
-//! of the fixed list below, without cookies and without following redirects.
+//! The wallet talks to the app through window.dvKeys (the same bridge as in the Android app). It asks blockchain and swap
+//! services directly through the app ({"op":"http"}): swap prices always, everything else when Digamber's server cannot be
+//! reached. Only https addresses of the fixed list in wallet_hosts.rs are allowed, without cookies and without following
+//! redirects.
+//!
+//! A network that the user added has its own RPC address. For those the wallet sends "open":true, and the app then allows any
+//! public https host, but only for JSON-RPC calls to a blockchain node. "b64":true marks a body that is binary (some networks
+//! take signed transactions as bytes).
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use crate::config;
+use crate::wallet_hosts::HOSTS;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::net::{IpAddr, ToSocketAddrs};
 use std::sync::OnceLock;
 use std::time::Duration;
 use url::Url;
@@ -26,26 +33,15 @@ const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-
 const PERMISSIONS: &str = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()";
 
 const MAX_MESSAGE: usize = 1_000_000;
-const MAX_URL: usize = 2_048;
+const MAX_URL: usize = 6_000;
 const MAX_LINK: usize = 4_096;
 const MAX_BODY: usize = 600_000;
 const MAX_TEXT: usize = 8 * 1024 * 1024;
 const MAX_BINARY: usize = 256 * 1024;
 const SUFFIXES: &[&str] = &[".publicnode.com", ".drpc.org"];
 const LOGO_HOST: &str = "raw.githubusercontent.com";
-const HOSTS: &[&str] = &[
-    "bsc-dataseed.bnbchain.org", "opbnb-mainnet-rpc.bnbchain.org", "mainnet.base.org", "arb1.arbitrum.io",
-    "mainnet.optimism.io", "api.avax.network", "rpc.linea.build", "mainnet.era.zksync.io", "rpc.scroll.io",
-    "rpc.mantle.xyz", "rpc.blast.io", "rpc.soniclabs.com", "rpc.gnosischain.com", "forno.celo.org",
-    "evm.cronos.org", "mainnet.unichain.org", "rpc.berachain.com", "evm-rpc.sei-apis.com", "rpc.hyperliquid.xyz",
-    "rpc.monad.xyz", "rpc.plasma.to", "evm.kava.io", "rpc.api.moonbeam.network", "andromeda.metis.io",
-    "mainnet.mode.network", "pacific-rpc.manta.network", "rpc.zora.energy", "rpc.mainnet.taiko.xyz",
-    "rpc-gel.inkonchain.com", "rpc.soneium.org", "worldchain-mainnet.g.alchemy.com", "api.mainnet.abs.xyz",
-    "api.roninchain.com", "rpc.apechain.com", "public-en.node.kaia.io", "rpcapi.fantom.network",
-    "rpc.fantom.network", "mempool.space", "blockstream.info", "litecoinspace.org", "doge1.trezor.io",
-    "doge2.trezor.io", "api.blockcypher.com", "api.mainnet-beta.solana.com", "api.trongrid.io", "coins.llama.fi",
-    "api.binance.com", "data-api.binance.vision", "open.er-api.com",
-];
+const OPEN_PORTS: &[u16] = &[443, 2053, 2083, 2087, 2096, 8443, 8545, 8546, 9545, 9650];
+const LOCAL_NAMES: &[&str] = &["localhost", "local", "internal", "intranet", "lan", "home", "arpa", "test", "invalid", "example", "onion"];
 
 /// One answer for a request to https://wallet.digamber.in.
 #[derive(Debug)]
@@ -174,6 +170,10 @@ struct Message {
     timeout: Option<u64>,
     #[serde(default)]
     binary: bool,
+    #[serde(default)]
+    b64: bool,
+    #[serde(default)]
+    open: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -181,20 +181,90 @@ pub struct Outgoing {
     pub url: Url,
     pub post: bool,
     pub headers: Vec<(&'static str, String)>,
-    pub body: Option<String>,
+    pub body: Option<Vec<u8>>,
     pub timeout: Duration,
     pub binary: bool,
+    pub open: bool,
 }
 
 pub fn allowed(url: &Url) -> bool {
-    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || !matches!(url.port(), None | Some(443)) {
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
         return false;
     }
     let Some(host) = url.host_str().map(str::to_ascii_lowercase) else { return false };
+    if let Some(port) = url.port().filter(|p| *p != 443) {
+        return HOSTS.contains(&format!("{host}:{port}").as_str());
+    }
     if host == LOGO_HOST {
         return logo_path(url.path());
     }
     HOSTS.contains(&host.as_str()) || SUFFIXES.iter().any(|s| host.ends_with(s) && host.len() > s.len())
+}
+
+/// The RPC address of a network that the user added: a public name, never this computer or its own network.
+pub fn open_allowed(url: &Url) -> bool {
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    if !OPEN_PORTS.contains(&url.port().unwrap_or(443)) {
+        return false;
+    }
+    let Some(url::Host::Domain(host)) = url.host() else { return false };
+    let host = host.to_ascii_lowercase();
+    if !host.contains('.') || host.len() > 200 || !host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') {
+        return false;
+    }
+    if host == "digamber.in" || host.ends_with(".digamber.in") {
+        return false;
+    }
+    !LOCAL_NAMES.contains(&host.rsplit('.').next().unwrap_or(""))
+}
+
+/// One JSON-RPC call or a list of them, each for an EVM node.
+fn node_call(text: &str) -> bool {
+    let named = |v: &Value| {
+        v["method"].as_str().and_then(|m| m.split_once('_')).is_some_and(|(space, name)| {
+            matches!(space, "eth" | "net" | "web3") && (1..=48).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+    };
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Array(list)) => (1..=100).contains(&list.len()) && list.iter().all(named),
+        Ok(one) => named(&one),
+        Err(_) => false,
+    }
+}
+
+fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => {
+            let [x, y, z, _] = a.octets();
+            !(a.is_loopback() || a.is_private() || a.is_link_local() || a.is_multicast() || a.is_unspecified())
+                && x != 0
+                && x < 240
+                && !(x == 100 && (64..=127).contains(&y))
+                && !(x == 198 && (18..=19).contains(&y))
+                && !(x == 192 && y == 0 && z == 0)
+        }
+        IpAddr::V6(a) => match a.to_ipv4_mapped() {
+            Some(v4) => is_public(IpAddr::V4(v4)),
+            None => {
+                let first = a.segments()[0];
+                !(a.is_loopback() || a.is_unspecified() || a.is_multicast()) && (first & 0xfe00) != 0xfc00 && (first & 0xffc0) != 0xfe80
+            }
+        },
+    }
+}
+
+async fn leads_outside(url: &Url) -> bool {
+    let Some(host) = url.host_str().map(str::to_owned) else { return false };
+    let port = url.port().unwrap_or(443);
+    tokio::task::spawn_blocking(move || {
+        let Ok(found) = (host.as_str(), port).to_socket_addrs() else { return false };
+        let all: Vec<IpAddr> = found.map(|a| a.ip()).collect();
+        !all.is_empty() && all.into_iter().all(is_public)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 fn logo_path(path: &str) -> bool {
@@ -215,7 +285,8 @@ fn outgoing(m: &Message) -> Option<Outgoing> {
         return None;
     }
     let url = Url::parse(text).ok()?;
-    if !allowed(&url) {
+    let listed = allowed(&url);
+    if !listed && !(m.open && open_allowed(&url)) {
         return None;
     }
     let post = match m.method.as_deref().unwrap_or("GET").to_ascii_uppercase().as_str() {
@@ -237,8 +308,16 @@ fn outgoing(m: &Message) -> Option<Outgoing> {
     if m.body.is_some() && (!post || m.body.as_ref().map(String::len).unwrap_or(0) > MAX_BODY) {
         return None;
     }
-    let timeout = Duration::from_millis(m.timeout.unwrap_or(12_000).clamp(1_000, 20_000));
-    Some(Outgoing { url, post, headers, body: m.body.clone(), timeout, binary: m.binary })
+    if !listed && (m.b64 || !m.body.as_deref().is_some_and(node_call)) {
+        return None;
+    }
+    let body = match &m.body {
+        Some(text) if m.b64 => Some(STANDARD.decode(text).ok()?),
+        Some(text) => Some(text.clone().into_bytes()),
+        None => None,
+    };
+    let timeout = Duration::from_millis(m.timeout.unwrap_or(12_000).clamp(1_000, 26_000));
+    Some(Outgoing { url, post, headers, body, timeout, binary: m.binary, open: !listed })
 }
 
 fn client() -> Option<&'static reqwest::Client> {
@@ -257,6 +336,9 @@ fn client() -> Option<&'static reqwest::Client> {
 
 async fn send(o: Outgoing) -> Option<(u16, String)> {
     let client = client()?;
+    if o.open && !leads_outside(&o.url).await {
+        return None;
+    }
     let mut req = if o.post { client.post(o.url) } else { client.get(o.url) };
     for (k, v) in &o.headers {
         req = req.header(*k, v.as_str());
@@ -391,6 +473,61 @@ mod tests {
         assert!(!allowed(&u("https://mempool.space.evil.example/")));
         assert!(!allowed(&u("https://user@mempool.space/")));
         assert!(!allowed(&u("https://www.digamber.in/api/users/me")));
+        assert!(allowed(&u("https://li.quest/v1/quote?fromChain=56")));
+        assert!(allowed(&u("https://toncenter.com/api/v3/walletStates?address=x")));
+        assert!(allowed(&u("https://s1.ripple.com:51234/")));
+        assert!(!allowed(&u("https://s1.ripple.com/")));
+        assert!(!allowed(&u("https://s1.ripple.com:8443/")));
+    }
+
+    #[test]
+    fn every_service_of_the_wallet_is_listed() {
+        let mut sorted = HOSTS.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), HOSTS.len(), "no host twice");
+        assert!(HOSTS.len() > 250);
+        assert!(HOSTS.iter().all(|h| h.contains('.') && !h.contains('/') && *h == h.to_ascii_lowercase()));
+    }
+
+    #[test]
+    fn networks_the_user_added() {
+        for good in ["https://rpc.quai.network/cyprus1", "https://node.example.org:8545/x?key=1", "https://rpc.example.com"] {
+            assert!(open_allowed(&u(good)), "{good}");
+        }
+        for bad in [
+            "http://rpc.quai.network/", "https://127.0.0.1/", "https://[::1]/", "https://2130706433/", "https://localhost/", "https://router.lan/", "https://nas.local/",
+            "https://wallet.digamber.in/api/x", "https://digamber.in/", "https://a:b@rpc.quai.network/", "https://rpc.quai.network:22/", "https://intranet/",
+        ] {
+            assert!(!open_allowed(&u(bad)), "{bad}");
+        }
+        assert!(node_call(r#"{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}"#));
+        assert!(node_call(r#"[{"method":"eth_getBalance"},{"method":"net_version"}]"#));
+        for bad in [r#"{"method":"admin_peers"}"#, r#"{"method":"eth_"}"#, r#"{"a":1}"#, "[]", "x", r#"[{"method":"eth_call"},{"method":"rm"}]"#] {
+            assert!(!node_call(bad), "{bad}");
+        }
+        let ask = |json: &str| outgoing(&serde_json::from_str::<Message>(json).unwrap());
+        let call = r#""method":"POST","body":"{\"method\":\"eth_chainId\"}""#;
+        assert!(ask(&format!(r#"{{"id":"x","op":"http","url":"https://rpc.quai.network/cyprus1","open":true,{call}}}"#)).unwrap().open);
+        assert!(ask(&format!(r#"{{"id":"x","op":"http","url":"https://rpc.quai.network/cyprus1",{call}}}"#)).is_none(), "only when the wallet says so");
+        assert!(ask(r#"{"id":"x","op":"http","url":"https://rpc.quai.network/cyprus1","open":true}"#).is_none(), "never a plain page");
+        assert!(ask(r#"{"id":"x","op":"http","url":"https://rpc.quai.network/","open":true,"method":"POST","body":"hello"}"#).is_none());
+        assert!(!ask(&format!(r#"{{"id":"x","op":"http","url":"https://bsc-rpc.publicnode.com","open":true,{call}}}"#)).unwrap().open);
+        for ip in ["127.0.0.1", "10.1.1.1", "192.168.1.1", "172.16.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1"] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["1.1.1.1", "104.18.1.1", "2606:4700::1111", "64:ff9b::101:101"] {
+            assert!(is_public(ip.parse().unwrap()), "{ip}");
+        }
+    }
+
+    #[test]
+    fn binary_bodies() {
+        let ask = |json: &str| outgoing(&serde_json::from_str::<Message>(json).unwrap());
+        let o = ask(r#"{"id":"x","op":"http","url":"https://api.koios.rest/api/v1/submittx","method":"POST","headers":{"Content-Type":"application/cbor"},"body":"hKQA/w==","b64":true}"#).unwrap();
+        assert_eq!(o.body.as_deref(), Some(&[0x84u8, 0xa4, 0x00, 0xff][..]));
+        assert_eq!(o.headers, vec![("Content-Type", "application/cbor".to_owned())]);
+        assert!(ask(r#"{"id":"x","op":"http","url":"https://api.koios.rest/api/v1/submittx","method":"POST","body":"not base64!","b64":true}"#).is_none());
     }
 
     #[test]
@@ -432,7 +569,7 @@ mod tests {
         let o = outgoing(&m).unwrap();
         assert!(!o.post);
         assert_eq!(o.headers, vec![("Accept", "application/json".to_owned())]);
-        assert_eq!(o.timeout, Duration::from_secs(20));
+        assert_eq!(o.timeout, Duration::from_secs(26));
         let get_with_body: Message = serde_json::from_str(r#"{"id":"x","op":"http","url":"https://coins.llama.fi/x","method":"GET","body":"{}"}"#).unwrap();
         assert!(outgoing(&get_with_body).is_none());
         let put: Message = serde_json::from_str(r#"{"id":"x","op":"http","url":"https://coins.llama.fi/x","method":"PUT"}"#).unwrap();

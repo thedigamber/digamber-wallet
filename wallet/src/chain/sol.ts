@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import type { Asset } from './assets';
 import { assetKey } from './assets';
-import { SendError, type RemoteTx, type SendPlan, type TxState } from './types';
+import { SendError, type RemoteTx, type SendPlan, type TxSight } from './types';
 import { apiFetch } from '../net/api';
 
 export const SYSTEM = '11111111111111111111111111111111';
@@ -264,20 +264,29 @@ interface SolData {
   dest?: string;
   createAta?: boolean;
   program?: string;
+  note?: string;
 }
 
-export async function solPlan(opts: { asset: Asset; from: string; to: string; amount: bigint }): Promise<SendPlan> {
+const MEMO = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+
+export function memoIx(text: string): Ix {
+  return { program: MEMO, keys: [], data: new TextEncoder().encode(text) };
+}
+
+export async function solPlan(opts: { asset: Asset; from: string; to: string; amount: bigint; note?: string | null }): Promise<SendPlan> {
+  const more = opts.note ? { note: opts.note } : {};
+  const room = opts.note ? 40_000 : 0;
   const { asset, from, to, amount } = opts;
   type Info = { value: null | { owner: string; lamports: number; data: { parsed?: { type?: string; info?: { mint?: string; owner?: string } } } } };
   const [bal, price, toInfo] = await Promise.all([solRpc<{ value: number }>('getBalance', [from, { commitment: 'confirmed' }]), priorityPrice(), solRpc<Info>('getAccountInfo', [to, { encoding: 'jsonParsed' }])]);
   const nativeBalance = BigInt(bal.value ?? 0);
   if (!asset.address) {
-    const units = 1_000;
+    const units = 1_000 + room;
     const fee = BASE_FEE + (price * BigInt(units) + 999_999n) / 1_000_000n;
     if (!toInfo.value && amount < RENT_EMPTY) throw new SendError('TOO_SMALL', 'A new Solana address needs at least 0.00089088 SOL. Send a little more.');
     const left = nativeBalance - amount - fee;
     if (left > 0n && left < RENT_EMPTY) throw new SendError('DUST', 'Send everything with Max, or leave at least 0.00089088 SOL in this wallet.');
-    return { asset, from, to, amount, nativeBalance, fee: { gasless: false, sponsor: null, typical: fee, max: fee }, note: null, data: { kind: 'sol', units, price: price.toString() } satisfies SolData };
+    return { asset, from, to, amount, nativeBalance, fee: { gasless: false, sponsor: null, typical: fee, max: fee }, note: null, data: { kind: 'sol', units, price: price.toString(), ...more } satisfies SolData };
   }
   const mint = asset.address;
   const accounts = (await tokenAccounts(from)).filter((a) => a.mint === mint).sort((a, b) => (b.amount > a.amount ? 1 : -1));
@@ -294,7 +303,7 @@ export async function solPlan(opts: { asset: Asset; from: string; to: string; am
     const d = await solRpc<{ value: unknown }>('getAccountInfo', [dest, { encoding: 'base64', dataSlice: { offset: 0, length: 0 } }]);
     createAta = !d.value;
   }
-  const units = createAta ? 80_000 : 40_000;
+  const units = (createAta ? 80_000 : 40_000) + room;
   const rent = createAta ? (source.program === TOKEN ? RENT_TOKEN : RENT_TOKEN + 100_000n) : 0n;
   const fee = BASE_FEE + (price * BigInt(units) + 999_999n) / 1_000_000n + rent;
   const left = nativeBalance - fee;
@@ -308,7 +317,7 @@ export async function solPlan(opts: { asset: Asset; from: string; to: string; am
     nativeBalance,
     fee: { gasless: false, sponsor: null, typical: fee, max: fee },
     note: createAta ? `The receiver has no ${asset.symbol} account yet. About 0.002 SOL of the fee opens one for them.` : null,
-    data: { kind: 'token', units, price: price.toString(), source: source.pubkey, dest, createAta, program: source.program } satisfies SolData,
+    data: { kind: 'token', units, price: price.toString(), source: source.pubkey, dest, createAta, program: source.program, ...more } satisfies SolData,
   };
 }
 
@@ -321,6 +330,7 @@ export function solMessage(plan: SendPlan, blockhash: string): Uint8Array {
     if (d.createAta) ixs.push(createAtaIx(plan.from, d.dest, plan.to, plan.asset.address, d.program));
     ixs.push(transferCheckedIx(d.source, plan.asset.address, d.dest, plan.from, plan.amount, plan.asset.decimals, d.program));
   }
+  if (d.note) ixs.push(memoIx(d.note));
   return compileMessage(plan.from, ixs, blockhash);
 }
 
@@ -341,10 +351,10 @@ export async function solSend(secret: Uint8Array, plan: SendPlan): Promise<strin
   }
 }
 
-export async function solStatus(signature: string): Promise<TxState> {
+export async function solStatus(signature: string): Promise<TxSight> {
   const r = await solRpc<{ value: Array<null | { err: unknown; confirmationStatus?: string }> }>('getSignatureStatuses', [[signature], { searchTransactionHistory: true }]);
   const v = r.value?.[0];
-  if (!v) return 'pending';
+  if (!v) return 'missing';
   if (v.err) return 'failed';
   return v.confirmationStatus === 'confirmed' || v.confirmationStatus === 'finalized' ? 'done' : 'pending';
 }
