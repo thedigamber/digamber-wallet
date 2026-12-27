@@ -21,6 +21,8 @@ const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 const MAX_PARAMS_CHARS = 8000;
 const SOL_DUST = 10000n;
+const LOOKED_AT = 60;
+const SHOWN = 15;
 const cache = new TtlCache<unknown>(2000);
 
 type Obj = Record<string, unknown>;
@@ -33,8 +35,8 @@ function list(v: unknown): Obj[] {
   return Array.isArray(v) ? (v as Obj[]) : [];
 }
 
-async function call(method: string, params: unknown[]): Promise<unknown> {
-  return firstOk(UPSTREAMS, async (url) => {
+async function call(method: string, params: unknown[], opts: { whole?: boolean; must?: boolean } = {}): Promise<unknown> {
+  return firstOk(opts.whole ? [...UPSTREAMS].reverse() : UPSTREAMS, async (url) => {
     const j = await getJson<Obj>(url, { json: { jsonrpc: '2.0', id: 1, method, params }, timeout: 15000, maxChars: 4 * 1024 * 1024 });
     if (!j || typeof j !== 'object' || Array.isArray(j)) throw new UpstreamError('bad reply');
     if (j.error) {
@@ -43,6 +45,7 @@ async function call(method: string, params: unknown[]): Promise<unknown> {
       const final = method === 'sendTransaction' || code === -32602 || code === -32002 || code === -32003;
       throw new UpstreamError('rpc error', 200, { code, message: String(e.message || 'Error').slice(0, 300) }, final);
     }
+    if (opts.must && !j.result) throw new UpstreamError('not here');
     return j.result;
   });
 }
@@ -180,17 +183,17 @@ async function parseTx(address: string, sig: string, raw: unknown) {
 }
 
 async function history(address: string) {
-  const sigs = await call('getSignaturesForAddress', [address, { limit: 15, commitment: 'confirmed' }]);
+  const sigs = await call('getSignaturesForAddress', [address, { limit: LOOKED_AT, commitment: 'confirmed' }], { whole: true });
   if (!Array.isArray(sigs)) throw new UpstreamError('bad signatures');
   const picked = list(sigs)
-    .filter((s) => SIGNATURE.test(String(s.signature)))
-    .slice(0, 15)
+    .filter((s) => !s.err && SIGNATURE.test(String(s.signature)))
+    .slice(0, SHOWN)
     .map((s) => String(s.signature));
   const txs: unknown[] = [];
   for (let i = 0; i < picked.length; i += 5) {
     const chunk = picked.slice(i, i + 5);
     const got = await Promise.all(
-      chunk.map((s) => cache.wrap(`tx:${s}`, 3600000, () => call('getTransaction', [s, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }])).catch(() => null)),
+      chunk.map((s) => cache.wrap(`tx:${s}`, 3600000, () => call('getTransaction', [s, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }], { must: true })).catch(() => null)),
     );
     for (let k = 0; k < chunk.length; k += 1) {
       try {

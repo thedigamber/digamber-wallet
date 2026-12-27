@@ -2,7 +2,7 @@ import { WALLET_VERSION } from '../../app/version';
 import table from '../electrum.json';
 import { countdown } from '../countdown';
 import { TtlCache, UpstreamError, mapLimit } from '../out';
-import { addressOf, blockId, isReward, listKey, readTx, scriptOf, spenderOf, txidOf, type CoinSpec } from './coin-script';
+import { addressOf, blockId, listKey, readTx, scriptOf, spenderOf, txidOf, type CoinSpec } from './coin-script';
 import { Resting } from './hosts';
 import type { Got } from './zec';
 
@@ -324,7 +324,7 @@ export async function utxos(coin: string, address: string, opts?: Quick): Promis
         .slice(0, YOUNG);
       const rewards = new Set<string>();
       await mapLimit([...new Set(young.map((u) => u.txid))], AT_ONCE, async (id) => {
-        if (isReward(readTx(await rawOf(line, id)))) rewards.add(id);
+        if (readTx(await rawOf(line, id)).reward) rewards.add(id);
       });
       return list.map((u) => (rewards.has(u.txid) ? { ...u, coinbase: true } : u));
     },

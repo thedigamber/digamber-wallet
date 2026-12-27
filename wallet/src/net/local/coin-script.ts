@@ -31,12 +31,17 @@ export interface TxOut {
 export interface RawTx {
   ins: TxIn[];
   outs: TxOut[];
+  reward: boolean;
   branch: string | null;
   plain: boolean;
 }
 
 const MOST_ENDS = 20_000;
 const ZCASH_NEW = 5;
+const ZCASH_PARTS = 7;
+const CLEAR_PART = 0;
+const REWARD_PART = 1;
+const NOWHERE = /^0{64}$/;
 
 const p2pkh = (h: Uint8Array): Bytes => concat([0x76, 0xa9, 0x14], h, [0x88, 0xac]);
 const p2sh = (h: Uint8Array): Bytes => concat([0xa9, 0x14], h, [0x87]);
@@ -134,57 +139,118 @@ export function flipped(b: Uint8Array): string {
   return hex(Uint8Array.from(b).reverse());
 }
 
-export function readTx(text: string): RawTx {
-  const b = unhex(text);
-  const v = view(b);
-  const bad = () => new UpstreamError('bad transaction');
+const bad = () => new UpstreamError('bad transaction');
+
+class Reader {
+  private readonly v: DataView;
+  private at = 0;
+
+  constructor(private readonly b: Uint8Array) {
+    this.v = view(b);
+  }
+
+  take(n: number): number {
+    if (n < 0 || this.at + n > this.b.length) throw bad();
+    const from = this.at;
+    this.at += n;
+    return from;
+  }
+
+  cut(n: number): Bytes {
+    const from = this.take(n);
+    return this.b.slice(from, from + n) as Bytes;
+  }
+
+  u32(): number {
+    return this.v.getUint32(this.take(4), true);
+  }
+
+  u64(): bigint {
+    return this.v.getBigUint64(this.take(8), true);
+  }
+
+  size(): number {
+    const x = this.b[this.take(1)];
+    if (x < 0xfd) return x;
+    if (x === 0xfd) return this.v.getUint16(this.take(2), true);
+    if (x === 0xfe) return this.u32();
+    const n = this.u64();
+    if (n > 0xffffffffn) throw bad();
+    return Number(n);
+  }
+
+  list<T>(one: (r: Reader) => T): T[] {
+    const n = this.size();
+    if (n > MOST_ENDS) throw bad();
+    const out: T[] = [];
+    for (let i = 0; i < n; i += 1) out.push(one(this));
+    return out;
+  }
+
+  bytes(): Bytes {
+    return this.cut(this.size());
+  }
+}
+
+const pointOf = (r: Reader) => ({ txid: flipped(r.cut(32)), vout: r.u32() });
+const outOf = (r: Reader): TxOut => ({ value: r.u64(), script: r.bytes() });
+
+function inOf(r: Reader): TxIn {
+  const point = pointOf(r);
+  const script = r.bytes();
+  r.take(4);
+  return { ...point, script };
+}
+
+function partOf(r: Reader) {
+  const [kind, variant] = [r.size(), r.size()];
+  return { kind, variant, data: r.bytes() };
+}
+
+function readParts(r: Reader): Pick<RawTx, 'ins' | 'outs' | 'reward'> {
+  r.list((x) => [x.size(), x.size(), x.take(8)]);
+  const [effects, proofs] = [r.list(partOf), r.list(partOf)];
+  const reward = effects.some((p) => p.kind === REWARD_PART);
+  const clear = effects.find((p) => p.kind === CLEAR_PART && p.variant === 0);
+  if (!clear) return { ins: [], outs: [], reward };
+  const c = new Reader(clear.data);
+  const points = c.list((x) => {
+    const point = pointOf(x);
+    x.take(4);
+    return point;
+  });
+  const outs = c.list(outOf);
+  const proof = proofs.find((p) => p.kind === CLEAR_PART && p.variant === 0);
+  const s = new Reader(proof ? proof.data : new Uint8Array(0));
+  const ins = points.map((point) => {
+    s.bytes();
+    return { ...point, script: s.bytes() };
+  });
+  return { ins, outs, reward };
+}
+
+function startOf(b: Uint8Array) {
   if (b.length < 10) throw bad();
+  const v = view(b);
   const head = v.getUint32(0, true);
   const version = head & 0x7fffffff;
   const zcash = head > 0x7fffffff;
-  let at = !zcash ? 4 : version >= ZCASH_NEW ? 20 : 8;
-  const take = (n: number): number => {
-    if (n < 0 || at + n > b.length) throw bad();
-    const from = at;
-    at += n;
-    return from;
-  };
-  const size = (): number => {
-    const x = b[take(1)];
-    if (x < 0xfd) return x;
-    if (x === 0xfd) return v.getUint16(take(2), true);
-    if (x === 0xfe) return v.getUint32(take(4), true);
-    const n = v.getBigUint64(take(8), true);
-    if (n > 0xffffffffn) throw bad();
-    return Number(n);
-  };
-  const ends = (): number => {
-    const n = size();
-    if (n > MOST_ENDS) throw bad();
-    return n;
-  };
-  const bytes = (n: number): Bytes => {
-    const from = take(n);
-    return b.slice(from, from + n) as Bytes;
-  };
-  const ins: TxIn[] = [];
-  for (let n = ends(); n > 0; n -= 1) {
-    const txid = flipped(bytes(32));
-    const vout = v.getUint32(take(4), true);
-    const script = bytes(size());
-    take(4);
-    ins.push({ txid, vout, script });
-  }
-  const outs: TxOut[] = [];
-  for (let n = ends(); n > 0; n -= 1) {
-    const value = v.getBigUint64(take(8), true);
-    outs.push({ value, script: bytes(size()) });
-  }
   const fresh = zcash && version >= ZCASH_NEW;
-  return { ins, outs, branch: fresh ? v.getUint32(8, true).toString(16).padStart(8, '0') : null, plain: !fresh };
+  if (fresh && b.length < 12) throw bad();
+  return { version, zcash, branch: fresh ? v.getUint32(8, true).toString(16).padStart(8, '0') : null, plain: !fresh };
+}
+
+export function readTx(text: string): RawTx {
+  const b = unhex(text);
+  const { version, zcash, branch, plain } = startOf(b);
+  const r = new Reader(b);
+  if (zcash && version > ZCASH_PARTS) return { ins: [], outs: [], reward: false, branch, plain };
+  r.take(!zcash ? 4 : version === ZCASH_PARTS ? 16 : version >= ZCASH_NEW ? 20 : 8);
+  if (zcash && version === ZCASH_PARTS) return { ...readParts(r), branch, plain };
+  const [ins, outs] = [r.list(inOf), r.list(outOf)];
+  return { ins, outs, reward: ins.length === 1 && NOWHERE.test(ins[0].txid), branch, plain };
 }
 
 export const txidOf = (text: string): string => flipped(doubleSha(unhex(text)));
 export const listKey = (script: Uint8Array): string => flipped(sha256(script));
 export const blockId = (header: string): string => flipped(doubleSha(unhex(header.slice(0, 160))));
-export const isReward = (t: RawTx): boolean => t.ins.length === 1 && /^0{64}$/.test(t.ins[0].txid);
