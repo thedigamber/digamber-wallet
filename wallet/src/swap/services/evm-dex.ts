@@ -1,3 +1,4 @@
+import { nativeNetKnown } from '../../app/bridge';
 import type { SwapService } from '../types';
 import { NoOffer } from '../types';
 import { code, KYBER, OPENOCEAN, VELORA, ZEROX } from '../nets';
@@ -111,7 +112,7 @@ export const openocean: SwapService = {
   id: 'openocean',
   name: 'OpenOcean',
   site: 'https://openocean.finance',
-  fits: (a) => sameEvm(a) && OPENOCEAN.has(a.from.net),
+  fits: (a) => nativeNetKnown() === true && sameEvm(a) && OPENOCEAN.has(a.from.net),
   async offers(ask) {
     const net = code(OPENOCEAN, ask.from.net);
     const q = { inTokenAddress: evmToken(ask.from), outTokenAddress: evmToken(ask.to), amountDecimals: ask.amount.toString(), slippage: plain(BigInt(ask.slippage), 2), gasPriceDecimals: '1000000000' };

@@ -7,7 +7,7 @@
   </defs>
 
   <rect x="16" y="12" width="1168" height="536" rx="20" fill="url(#netBg)" stroke="#243047" stroke-width="1.5"/>
-  <text x="40" y="50" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">144 Built-In Networks &amp; Their Derivation Paths</text>
+  <text x="40" y="50" fill="#f5f7fb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">140 Built-In Networks &amp; Their Derivation Paths</text>
   <text x="1156" y="50" text-anchor="end" fill="#f3d58f" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">Compatible with Trust Wallet, MetaMask &amp; Phantom phrases</text>
 
   <rect x="40" y="72" width="362" height="224" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
@@ -29,19 +29,19 @@
   </g>
   <rect x="419" y="72" width="362" height="224" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
   <rect x="435" y="88" width="141" height="22" rx="11" fill="#10251c" stroke="#22c55e" stroke-opacity="0.55"/>
-  <text x="506" y="103" text-anchor="middle" fill="#4ade80" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">EVM, 75 NETWORKS</text>
+  <text x="506" y="103" text-anchor="middle" fill="#4ade80" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">EVM, 72 NETWORKS</text>
   <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
     <text x="435" y="136" fill="#f3f5f9" font-weight="700">Every EVM</text>
     <text x="577" y="136" fill="#8f9bb3">m/44'/60'/0'/0/0</text>
   </g>
   <text x="435" y="168" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Ethereum, BNB Smart Chain, Base, Arbitrum One, Polygon,</text>
-  <text x="435" y="187" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">OP Mainnet, Avalanche C-Chain, Linea, ZKsync Era, Scroll,</text>
+  <text x="435" y="187" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">OP Mainnet, Avalanche C-Chain, Linea, ZKsync Era, Unichain,</text>
   <text x="435" y="206" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Sonic, Monad, HyperEVM, Berachain, Sei, Mantle, Celo,</text>
   <text x="435" y="225" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">opBNB, Gnosis Chain, Ronin, Plasma, Robinhood Chain</text>
   <text x="435" y="244" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">and more. Any other EVM network can be added.</text>
   <rect x="798" y="72" width="362" height="224" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
   <rect x="814" y="88" width="163" height="22" rx="11" fill="#1a1630" stroke="#8b7cf6" stroke-opacity="0.55"/>
-  <text x="895" y="103" text-anchor="middle" fill="#c4b5fd" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">COSMOS, 45 NETWORKS</text>
+  <text x="895" y="103" text-anchor="middle" fill="#c4b5fd" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="700">COSMOS, 44 NETWORKS</text>
   <g font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12">
     <text x="814" y="136" fill="#f3f5f9" font-weight="700">Most</text>
     <text x="956" y="136" fill="#8f9bb3">m/44'/118'/0'/0/0</text>
@@ -51,7 +51,7 @@
     <text x="956" y="184" fill="#8f9bb3">m/44'/60'/0'/0/0</text>
   </g>
   <text x="814" y="216" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Cosmos Hub, Osmosis, Celestia, dYdX, Akash, Axelar,</text>
-  <text x="814" y="235" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Juno, Stride, Noble, Kujira, Neutron, Saga and more,</text>
+  <text x="814" y="235" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">Juno, Noble, Neutron, Saga, Kava, Archway and more,</text>
   <text x="814" y="254" fill="#8f9bb3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5">each with its own coin type where it has one</text>
   <rect x="40" y="312" width="362" height="218" rx="14" fill="#121928" stroke="#25314a" stroke-width="1"/>
   <rect x="56" y="328" width="184" height="22" rx="11" fill="#28121b" stroke="#fb3d63" stroke-opacity="0.55"/>

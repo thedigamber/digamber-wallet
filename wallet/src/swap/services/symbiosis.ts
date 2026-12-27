@@ -4,7 +4,7 @@ import type { Followed, SwapAction, SwapAsk, SwapService, SwapState } from '../t
 import { NoOffer } from '../types';
 import { code, isEvm, onBoth, SYMBIOSIS } from '../nets';
 import { whole } from '../units';
-import { call, hashOf, make, messageOf, soon } from './shared';
+import { call, hashOf, make, messageOf, soon, tooMany } from './shared';
 
 interface Coin {
   address: string;
@@ -70,6 +70,9 @@ function tronSame(hex: string, base58: string | null): boolean {
   return hex.toLowerCase() === `0x${h.slice(2, 42)}`;
 }
 
+const REST_MS = 90_000;
+let restUntil = 0;
+
 const DEPOSITS = new Set(['btc', 'bch', 'ltc', 'doge', 'xrp', 'zec']);
 
 function actionOf(ask: SwapAsk, q: Quote): SwapAction {
@@ -92,13 +95,15 @@ export const symbiosis: SwapService = {
   site: 'https://symbiosis.finance',
   fits: (a) => onBoth(SYMBIOSIS, a.from, a.to),
   async offers(ask) {
-    if (ask.recipientMemo) return [];
+    if (ask.recipientMemo || Date.now() < restUntil) return [];
     const [a, b] = await Promise.all([coinOf(ask.from), coinOf(ask.to)]);
     if (!a || !b) return [];
     const json = { tokenAmountIn: { ...a, amount: ask.amount.toString() }, tokenOut: b, from: ask.sender, to: ask.recipient, slippage: ask.slippage, refundAddress: ask.sender };
     const load = async (path: string, signal: AbortSignal | null) =>
       call<Quote>(signal ? { signal } : null, 'symbiosis', path, { json, timeout: 28_000 }).catch((e) => {
+        if (tooMany(e)) restUntil = Date.now() + REST_MS;
         const m = messageOf(e);
+        if (tooMany(e) || /slippage/i.test(m)) throw new NoOffer('none');
         if (/low|minimum|less than|small/i.test(m)) throw new NoOffer('small');
         if (/high|maximum|exceed/i.test(m)) throw new NoOffer('large');
         throw new NoOffer('none');

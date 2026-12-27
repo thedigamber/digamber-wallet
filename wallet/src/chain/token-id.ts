@@ -1,3 +1,4 @@
+import { isClosed } from './ending';
 import { network, type Family } from './networks';
 import { normalizeAddress } from './uri';
 
@@ -78,5 +79,5 @@ export function netsForToken(text: string, net: string | null): string[] {
   if (net) return canAddTokens(net) && tokenIdOf(net, t) ? [net] : [];
   if (/^(ibc|factory)\//.test(t)) return ['osmo'];
   if (/\.near$/.test(t)) return ['near'];
-  return TRY.filter((n) => tokenIdOf(n, t) !== null);
+  return TRY.filter((n) => !isClosed(n) && tokenIdOf(n, t) !== null);
 }

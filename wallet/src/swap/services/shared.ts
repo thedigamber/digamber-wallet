@@ -68,6 +68,10 @@ export function messageOf(e: unknown): string {
   return typeof pick === 'string' ? pick : JSON.stringify(b).slice(0, 400);
 }
 
+export function tooMany(e: unknown): boolean {
+  return e instanceof SvcError && (e.status === 429 || /limit of requests|rate.?limit|too many requests/i.test(messageOf(e)));
+}
+
 export function hashOf(v: unknown): string | null {
   return typeof v === 'string' && v.length >= 20 && v.length <= 130 ? v : null;
 }

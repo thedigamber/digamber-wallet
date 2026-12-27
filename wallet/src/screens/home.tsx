@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react';
 import type { Asset } from '../chain/assets';
+import { endingLabel, endingOf } from '../chain/ending';
 import { formatAmount, formatPct, shortAddress } from '../chain/format';
 import { network, txUrl } from '../chain/networks';
 import { useHoldings, type Holding } from '../app/holdings';
@@ -9,6 +10,7 @@ import { takeStart } from '../app/start';
 import { useWallet } from '../app/store';
 import type { ActivityItem } from '../app/activity';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
+import { EndingCards } from '../ui/ending';
 import { AppSwitch, VAULT_FALLBACK } from '../ui/brand';
 import { IconBuy, IconClock, IconDownLeft, IconExternal, IconEye, IconEyeOff, IconGear, IconHome, IconPlus, IconReceive, IconScan, IconSell, IconSend, IconSliders, IconSwap, IconUpRight, type Icon } from '../ui/icons';
 import { Button, Detail, Empty, IconButton, Segmented, Sheet, Skeleton, Spinner, Tag, cx } from '../ui/kit';
@@ -54,6 +56,7 @@ function SkyAction({ label, icon: I, onClick }: { label: string; icon: Icon; onC
 export function HoldingRow({ h, index, onOpen, hide, money, priceText, animateIn }: { h: Holding; index: number; onOpen: (a: Asset) => void; hide: boolean; money: (n: number) => string; priceText: (n: number) => string; animateIn: boolean }) {
   const n = network(h.asset.net);
   const showTag = needsBadge(h.asset);
+  const ending = endingOf(h.asset.net);
   const chg = h.change24;
   return (
     <motion.button
@@ -71,6 +74,7 @@ export function HoldingRow({ h, index, onOpen, hide, money, priceText, animateIn
         <span className="flex items-center gap-1.5">
           <span className="truncate text-[16.5px] font-semibold tracking-[-0.01em]">{h.asset.symbol}</span>
           {showTag && n && <Tag>{n.name}</Tag>}
+          {ending && ending.state !== 'care' && <Tag className="shrink-0 bg-warn/15 text-warn">{endingLabel(ending)}</Tag>}
         </span>
         <span className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-3 tnum">
           {h.price !== null ? (
@@ -222,6 +226,7 @@ export function HomeTab() {
                 Manage
               </motion.button>
             </div>
+            {h.ready && <EndingCards />}
             {h.failed.length > 0 && h.ready && (
               <p className="mx-5 mt-1 rounded-xl bg-warn/10 px-3.5 py-2.5 text-[13.5px] leading-[1.45] text-ink-2">
                 Some networks did not answer. Balances on {h.failed.map((id) => network(id)?.name || id).join(', ')} may be out of date.

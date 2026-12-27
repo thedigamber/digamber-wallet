@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CATALOG_NETS, allNatives, assetKey, cleanAsset, loadCatalog, type Asset } from '../chain/assets';
+import { isClosed } from '../chain/ending';
 import { network, tokenStandard } from '../chain/networks';
 import { readToken } from '../chain/engine';
 import { canAddTokens, netsForToken, tokenIdOf, tokenWords } from '../chain/token-id';
@@ -11,6 +12,7 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { rankCoin, useCatalogs } from '../ui/coin-find';
+import { EndTag } from '../ui/ending';
 import { IconCheck, IconChevron, IconDown, IconLayers, IconPaste, IconPlus, IconSearch } from '../ui/icons';
 import { Button, Field, IconButton, Notice, Page, Spinner, Tag, Toggle, cx, useToast } from '../ui/kit';
 import { spring } from '../ui/motion';
@@ -25,6 +27,7 @@ function AssetToggleRow({ a, on, onToggle, index }: { a: Asset; on: boolean; onT
         <span className="flex items-center gap-1.5">
           <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{a.symbol}</span>
           {n && needsBadge(a) && <Tag>{n.name}</Tag>}
+          <EndTag net={a.net} short />
         </span>
         <span className="block truncate text-[13.5px] text-ink-3">{a.name}</span>
       </span>
@@ -43,7 +46,7 @@ export function Manage() {
   const query = q.trim().toLowerCase();
   const [sheet, setSheet] = useState(false);
   const contract = useMemo(() => netsForToken(q, chip === 'all' ? null : chip)[0] ?? null, [q, chip]);
-  const nets = useMemo(() => (chip === 'all' ? [...CATALOG_NETS] : CATALOG_NETS.has(chip) ? [chip] : []), [chip]);
+  const nets = useMemo(() => (chip === 'all' ? [...CATALOG_NETS].filter((n) => !isClosed(n)) : CATALOG_NETS.has(chip) ? [chip] : []), [chip]);
   const wantCatalog = Boolean(query) || chip !== 'all';
   const { assets: catalog, loading } = useCatalogs(nets, wantCatalog);
   const enabled = useMemo(() => h.holdings.map((x) => x.asset), [h.holdings]);
@@ -65,8 +68,8 @@ export function Manage() {
     }
   };
 
-  const { prefs } = useWallet();
-  const natives = useMemo(() => allNatives(), [prefs.ownNets]);
+  const { prefs, config } = useWallet();
+  const natives = useMemo(() => allNatives(), [prefs.ownNets, config]);
   const chips = chip !== 'all' && !TOP_NETS.includes(chip) ? [chip, ...TOP_NETS] : TOP_NETS;
   const inChip = (a: Asset) => chip === 'all' || a.net === chip;
   const yours = enabled.filter(inChip).filter((a) => !query || rankCoin(a, query) < 9);

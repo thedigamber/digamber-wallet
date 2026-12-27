@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { VAULT_COIN, assetKey, priceId, sameAsset, type Asset } from '../chain/assets';
+import { isClosed, mayGrow } from '../chain/ending';
 import { formatAmount, formatPct, shortAddress } from '../chain/format';
 import { addressUrl, fullName, mustNetwork, tokenUrl } from '../chain/networks';
 import { api, type ChartRange } from '../app/api';
@@ -10,6 +11,7 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { PriceChart, type Point } from '../ui/chart';
+import { EndingNote, useWayOut } from '../ui/ending';
 import { IconBuy, IconExternal, IconMove, IconReceive, IconSend, IconSwap } from '../ui/icons';
 import { Button, CopyButton, Detail, Page, Segmented, Skeleton, Tag, cx } from '../ui/kit';
 import { spring } from '../ui/motion';
@@ -76,7 +78,10 @@ export function Coin({ asset }: { asset: Asset }) {
   const items = useMemo(() => h.activity.filter((i) => i.asset === k), [h.activity, k]);
   const mine = addressOf(asset.net);
   const hide = prefs.hideBalance;
-  const canBuy = useCanBuy(asset, h.ready && raw === 0n);
+  const gone = isClosed(asset.net);
+  const grows = mayGrow(asset.net);
+  const wayOut = useWayOut(asset);
+  const canBuy = useCanBuy(asset, h.ready && raw === 0n && grows);
 
   const first = points && points.length > 1 ? points[0][1] : null;
   const shown = scrub ? scrub[1] : price;
@@ -96,6 +101,7 @@ export function Coin({ asset }: { asset: Asset }) {
             </div>
           </div>
         </motion.div>
+        <EndingNote net={asset.net} className="mt-5" />
 
         {price !== null ? (
           <section className="mt-6">
@@ -130,39 +136,55 @@ export function Coin({ asset }: { asset: Asset }) {
               options={(['1D', '1W', '1M', '1Y'] as ChartRange[]).map((r) => ({ value: r, label: r }))}
             />
           </section>
-        ) : (
+        ) : gone ? null : (
           <p className="mt-6 rounded-2xl bg-raised px-4 py-3.5 text-[14.5px] leading-[1.5] text-ink-2">We do not have a price for this coin yet. Your balance is still correct.</p>
         )}
 
         <section className="mt-6 rounded-[22px] bg-raised p-4">
-          <p className="text-[13.5px] font-medium text-ink-3">Your balance</p>
+          <p className="text-[13.5px] font-medium text-ink-3">{gone ? 'Your last known balance' : 'Your balance'}</p>
           <div className="mt-1.5 flex items-end justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate text-[24px] font-semibold tracking-[-0.02em] tnum">{hide ? '••••••' : usd !== null ? h.money(usd) : `${formatAmount(raw, asset.decimals)} ${asset.symbol}`}</p>
               {(hide || usd !== null) && <p className="mt-0.5 truncate text-[14.5px] text-ink-3 tnum">{hide ? '••••' : `${formatAmount(raw, asset.decimals)} ${asset.symbol}`}</p>}
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            {canBuy ? (
-              <Button size="md" icon={IconBuy} onClick={() => nav.push({ name: 'buy', coin: asset })}>
-                Buy
-              </Button>
-            ) : (
-              <Button size="md" icon={IconSend} onClick={() => nav.push({ name: 'send', asset })}>
+          {!gone && !grows && (
+            <div className="mt-4 space-y-2.5">
+              {wayOut && (
+                <Button size="md" icon={IconSwap} onClick={() => nav.push({ name: 'swap', from: asset, to: wayOut })}>
+                  Move to {mustNetwork(wayOut.net).name}
+                </Button>
+              )}
+              <Button size="md" kind={wayOut ? 'secondary' : 'primary'} icon={IconSend} className={wayOut ? 'bg-sheet' : ''} onClick={() => nav.push({ name: 'send', asset })}>
                 Send
               </Button>
-            )}
-            <Button size="md" kind="secondary" icon={IconReceive} className="bg-sheet" onClick={() => nav.push({ name: 'receive', asset })}>
-              Receive
-            </Button>
-          </div>
-          <Button size="md" kind="secondary" icon={IconSwap} className="mt-2.5 bg-sheet" onClick={() => nav.push(raw > 0n ? { name: 'swap', from: asset } : { name: 'swap', to: asset })}>
-            Swap
-          </Button>
-          {sameAsset(asset, VAULT_COIN) && (
-            <Button size="md" kind="secondary" icon={IconMove} className="mt-2.5 bg-sheet" onClick={() => nav.push({ name: 'transfer' })}>
-              Move to or from Vault
-            </Button>
+            </div>
+          )}
+          {grows && (
+            <>
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                {canBuy ? (
+                  <Button size="md" icon={IconBuy} onClick={() => nav.push({ name: 'buy', coin: asset })}>
+                    Buy
+                  </Button>
+                ) : (
+                  <Button size="md" icon={IconSend} onClick={() => nav.push({ name: 'send', asset })}>
+                    Send
+                  </Button>
+                )}
+                <Button size="md" kind="secondary" icon={IconReceive} className="bg-sheet" onClick={() => nav.push({ name: 'receive', asset })}>
+                  Receive
+                </Button>
+              </div>
+              <Button size="md" kind="secondary" icon={IconSwap} className="mt-2.5 bg-sheet" onClick={() => nav.push(raw > 0n ? { name: 'swap', from: asset } : { name: 'swap', to: asset })}>
+                Swap
+              </Button>
+              {sameAsset(asset, VAULT_COIN) && (
+                <Button size="md" kind="secondary" icon={IconMove} className="mt-2.5 bg-sheet" onClick={() => nav.push({ name: 'transfer' })}>
+                  Move to or from Vault
+                </Button>
+              )}
+            </>
           )}
         </section>
 

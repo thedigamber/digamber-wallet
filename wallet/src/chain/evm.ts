@@ -202,12 +202,32 @@ async function priced(n: EvmNetwork, base: TransactionRequest, gasLimit: bigint)
   return { request, fee: { gasless: false, sponsor: null, typical: gasLimit * (baseFee + tip) + extra, max: gasLimit * maxFeePerGas + extra } };
 }
 
+function planTrouble(err: unknown, asset: Asset, n: EvmNetwork, amount: bigint, mine: bigint): SendError {
+  const e = (err ?? {}) as { code?: string; reason?: string | null; shortMessage?: string; message?: string };
+  const poor = e.code === 'INSUFFICIENT_FUNDS' || NO_FUNDS.test(`${e.reason ?? ''} ${e.shortMessage ?? ''} ${e.message ?? ''}`);
+  if (!asset.address) {
+    if (amount > mine) return new SendError('TOO_MUCH', `You have less ${n.symbol} than this amount.`);
+    if (poor) return new SendError('TOO_MUCH', `This amount and the network fee add up to more ${n.symbol} than you have.`);
+  } else if (poor && e.code !== 'INSUFFICIENT_FUNDS') return new SendError('TOO_MUCH', `You have less ${asset.symbol} than this amount.`);
+  else if (poor || mine === 0n) return new SendError('NO_GAS', `You need a little ${n.symbol} on ${n.name} to pay the network fee.`);
+  if (troubleOf(err)) return new SendError('FAILED', 'The network does not accept this payment. Check the address and the amount.');
+  return new SendError('FAILED', 'The network did not answer. Check your connection and try again.');
+}
+
 export async function evmPlan(opts: { asset: Asset; from: string; to: string; amount: bigint; allowGasless: boolean }): Promise<SendPlan> {
   const { asset, from, to, amount } = opts;
   const n = net(Number(asset.net));
   const p = provider(n.chainId);
   const base = baseRequest(asset, n.chainId, from, to, amount);
-  const [gasLimit, nativeBalance] = await Promise.all([estimateGas(asset, n.chainId, base, to), p.getBalance(from)]);
+  const [guess, nativeBalance] = await Promise.all([
+    estimateGas(asset, n.chainId, base, to).then(
+      (gas) => ({ gas, err: null as unknown }),
+      (err: unknown) => ({ gas: null, err }),
+    ),
+    p.getBalance(from),
+  ]);
+  if (guess.gas === null) throw planTrouble(guess.err, asset, n, amount, nativeBalance);
+  const gasLimit = guess.gas;
 
   if (opts.allowGasless && mayGoFree(asset) && gasLimit <= FREE_GAS_CAP) {
     const sponsor = await sponsorFor(base, gasLimit);

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { STABLES, VAULT_COIN, assetKey, cleanAsset, defaultAssets, knownAsset, loadCatalog, nativeOf, priceId, type Asset } from '../chain/assets';
+import { STABLES, VAULT_COIN, assetKey, cleanAsset, defaultAssets, isPopular, knownAsset, loadCatalog, nativeOf, priceId, type Asset } from '../chain/assets';
+import { endingNets, isClosed } from '../chain/ending';
 import { formatFiat, formatPrice, toNumber } from '../chain/format';
 import { givenUp, loadBalances, mayRecover, ownerOf, remoteHistory, txSight, type Found, type RemoteTx } from '../chain/engine';
 import { evmBalances } from '../chain/evm';
@@ -50,7 +51,7 @@ function remoteItem(net: string, tx: RemoteTx): ActivityItem {
 }
 
 export function HoldingsProvider({ children }: { children: React.ReactNode }) {
-  const { session, prefs, setPrefs, setSolPath, me } = useWallet();
+  const { session, prefs, setPrefs, setSolPath, me, config } = useWallet();
   const address = session?.address || null;
   const addresses = session?.addresses ?? null;
   const [balances, setBalances] = useState<Map<string, bigint> | null>(null);
@@ -66,6 +67,7 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const scanned = useRef(false);
+  const searched = useRef(false);
   const refreshSoon = useRef<(() => void) | null>(null);
 
   const assets = useMemo<Asset[]>(() => {
@@ -114,6 +116,7 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
     setRemote([]);
     activityRef.current = [];
     scanned.current = false;
+    searched.current = false;
     if (!address) return;
     loadActivity(address).then((items) => {
       activityRef.current = items;
@@ -161,6 +164,21 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
         } catch {
           return;
         }
+      }),
+    );
+    await enable(hits);
+  }, [addresses, enable]);
+
+  const scanEnding = useCallback(async () => {
+    if (!addresses || searched.current) return;
+    searched.current = true;
+    const hits: Asset[] = [];
+    await Promise.all(
+      endingNets(['closing', 'stopped', 'care']).map(async (net) => {
+        if (!network(net)) return;
+        const list = [nativeOf(net), ...(await loadCatalog(net)).filter(isPopular).slice(0, 200)];
+        const got = await loadBalances(addresses, list).catch(() => null);
+        if (got) for (const a of list) if ((got.balances.get(assetKey(a)) ?? 0n) > 0n) hits.push(a);
       }),
     );
     await enable(hits);
@@ -221,11 +239,12 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
       await commitActivity(items);
       discover(result.found).catch(() => undefined);
       if (!scanned.current) scanEvm().catch(() => undefined);
+      if (!searched.current) scanEnding().catch(() => undefined);
     } finally {
       busy.current = false;
       setLoading(false);
     }
-  }, [address, addresses, assets, byKey, me, commitActivity, loadPrices, discover, scanEvm]);
+  }, [address, addresses, assets, byKey, me, commitActivity, loadPrices, discover, scanEvm, scanEnding]);
 
   useEffect(() => {
     if (!address) return;
@@ -350,6 +369,7 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
     const currency = rate === null ? 'USD' : prefs.currency;
     const toFiat = (usd: number) => usd * (rate ?? 1);
     const priceOf = (a: Asset): number | null => {
+      if (isClosed(a.net)) return null;
       const id = priceId(a);
       const t = id ? tokenPrices[id] : undefined;
       if (t && Number.isFinite(t.usd) && t.usd > 0) return t.usd;
@@ -368,6 +388,7 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
     const balanceOf = (a: Asset) => (balances ? (balances.get(assetKey(a)) ?? 0n) : 0n);
     const order = new Map(assets.map((a, i) => [assetKey(a), i]));
     const holdings: Holding[] = assets
+      .filter((a) => !isClosed(a.net) || balanceOf(a) > 0n)
       .map((a) => {
         const raw = balanceOf(a);
         const price = priceOf(a);
@@ -415,7 +436,7 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
       refresh,
       addActivity,
     };
-  }, [balances, prices, tokenPrices, assets, loading, failed, activity, remote, refresh, addActivity, setEnabled, prefs.currency]);
+  }, [balances, prices, tokenPrices, assets, loading, failed, activity, remote, refresh, addActivity, setEnabled, prefs.currency, config]);
 
   return <HoldingsCtx.Provider value={value}>{children}</HoldingsCtx.Provider>;
 }

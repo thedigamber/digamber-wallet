@@ -59,7 +59,7 @@
   "30": ["https://public-node.rsk.co", "https://mycrypto.rsk.co", "https://rootstock.drpc.org"],
   "288": ["https://mainnet.boba.network", "https://boba-ethereum.gateway.tenderly.co", "https://boba-eth.drpc.org"],
   "42170": ["https://nova.arbitrum.io/rpc", "https://arbitrum-nova-rpc.publicnode.com", "https://arbitrum-nova.drpc.org"],
-  "50": ["https://rpc.xdcrpc.com", "https://erpc.xinfin.network", "https://rpc.ankr.com/xdc", "https://xdc.drpc.org"],
+  "50": ["https://rpc.xinfin.network", "https://erpc.xinfin.network", "https://rpc.xdc.org", "https://earpc.xinfin.network", "https://rpc.xdcrpc.com"],
   "88": ["https://rpc.viction.xyz", "https://viction.drpc.org"],
   "61": ["https://etc.rivet.link", "https://geth-at.etc-network.info", "https://besu-at.etc-network.info", "https://etc.etcdesktop.com"],
   "369": ["https://rpc.pulsechain.com", "https://pulsechain-rpc.publicnode.com", "https://rpc-pulsechain.g4mm4.io"],

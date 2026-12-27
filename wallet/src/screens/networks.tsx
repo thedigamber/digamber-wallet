@@ -6,6 +6,7 @@ import { readClipboard } from '../app/clipboard';
 import { useNav } from '../app/nav';
 import { useOwnNets } from '../app/own-nets';
 import { Monogram, NetBadge } from '../ui/asset-icon';
+import { EndTag } from '../ui/ending';
 import { IconPaste, IconPlus, IconSearch, IconTrash } from '../ui/icons';
 import { Button, Detail, Field, IconButton, Notice, Page, Sheet, Spinner, Tag, Toggle, cx, useToast } from '../ui/kit';
 import { spring } from '../ui/motion';
@@ -178,7 +179,10 @@ export function Networks() {
             <div key={n.id} className="flex items-center gap-3.5 px-5 py-2">
               <NetBadge net={n.id} size={36} className="ring-0" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[16px] font-semibold tracking-[-0.01em]">{n.name}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{n.name}</span>
+                  <EndTag net={n.id} />
+                </span>
                 <span className="block text-[13.5px] text-ink-3 tnum">{n.family === 'evm' ? `Chain ID ${n.chainId}, ${n.symbol}` : n.coinName === n.name || n.coinName === n.symbol ? n.symbol : `${n.coinName}, ${n.symbol}`}</span>
               </span>
               {tokenStandard(n) && <span className="text-[12.5px] text-ink-3">{tokenStandard(n)}</span>}

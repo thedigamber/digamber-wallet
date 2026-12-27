@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { VAULT_COIN, cleanAsset, nativeOf, sameAsset, type Asset } from '../chain/assets';
+import { isClosed, mayGrow } from '../chain/ending';
 import { formatAmount, parseAmount, shortAddress, toDecimal, toNumber, trimDecimal } from '../chain/format';
 import { mustNetwork, network, txUrl } from '../chain/networks';
 import { SendError } from '../chain/engine';
@@ -19,6 +20,7 @@ import { NoOffer } from '../swap/types';
 import { useQuotes, usePrices } from '../swap/use-swap';
 import type { SwapNote } from '../swap/follow';
 import { AssetIcon } from '../ui/asset-icon';
+import { EndingNote } from '../ui/ending';
 import { IconCheck, IconChevron, IconDown, IconExternal, IconFlip, IconPaste, IconRefresh, IconSliders, IconSwap } from '../ui/icons';
 import { Button, Check, Detail, HoldButton, IconButton, Notice, Page, Segmented, Sheet, Skeleton, Spinner, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
@@ -450,6 +452,7 @@ export function SwapDesk({ start, onDone, keep }: { start: SwapStart; onDone?: (
   }
 
   const button = (() => {
+    if (isClosed(from.net) || !mayGrow(to.net)) return { label: 'Pick another coin', off: true };
     if (!amount || amount <= 0n) return { label: 'Enter an amount', off: true };
     if (goesToVault && !vault) return { label: 'Sign in to your Vault first', off: true };
     if (!recipient) return { label: 'Add the address', off: true };
@@ -543,6 +546,8 @@ export function SwapDesk({ start, onDone, keep }: { start: SwapStart; onDone?: (
         </section>
       </div>
 
+      {isClosed(from.net) ? <EndingNote net={from.net} className="mt-4" /> : !mayGrow(to.net) && <EndingNote net={to.net} className="mt-4" />}
+
       <div className="mt-4">
         <Button disabled={button.off} loading={preparing && open} onClick={() => current && prepare(current)}>
           {button.label}
@@ -579,7 +584,7 @@ export function SwapDesk({ start, onDone, keep }: { start: SwapStart; onDone?: (
       )}
 
       <CoinPicker open={sheet === 'from'} title="You pay with" funded onClose={() => setSheet(null)} onPick={(a) => (setSheet(null), setPair({ from: a }))} />
-      <CoinPicker open={sheet === 'to'} title="You get" onClose={() => setSheet(null)} onPick={(a) => (setSheet(null), setPair({ to: a }))} />
+      <CoinPicker open={sheet === 'to'} title="You get" grow onClose={() => setSheet(null)} onPick={(a) => (setSheet(null), setPair({ to: a }))} />
       <SlipSheet open={sheet === 'slip'} onClose={() => setSheet(null)} value={slippage} onChange={(v) => setPrefs({ slippage: v })} />
       <WhereSheet open={sheet === 'where'} onClose={() => setSheet(null)} to={to} where={goesToVault ? 'vault' : where === 'vault' ? 'mine' : where} vault={vault} text={other} memo={memo} onWhere={(w) => setWhere(w)} onText={setOther} onMemo={setMemo} />
 

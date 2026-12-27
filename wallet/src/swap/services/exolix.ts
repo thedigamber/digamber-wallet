@@ -1,4 +1,5 @@
 import type { Asset } from '../../chain/assets';
+import { SvcError } from '../../net/svc';
 import type { Followed, SwapService, SwapState } from '../types';
 import { NoOffer } from '../types';
 import { isEvm } from '../nets';
@@ -6,52 +7,50 @@ import { fromHuman, human } from '../units';
 import { call, hashOf, make, query, soon } from './shared';
 
 export const EXOLIX_NETS: Record<string, string> = {
-  '1': 'ETH', sol: 'SOL', '56': 'BSC', sui: 'SUI', '42161': 'ARBITRUM', btc: 'BTC', '10': 'OPTIMISM', ada: 'ADA', apt: 'APT', '8217': 'KAIA', baby: 'BABYLON', band: 'BAND', '80094': 'BERA', bch: 'BCH', '199': 'BTT', '42220': 'CELO', '1116': 'CORE', doge: 'DOGE', dot: 'DOT', dym: 'DYM', egld: 'EGLD', '61': 'ETC', '747': 'FLOW', ksm: 'KSM', '59144': 'LINEA', ltc: 'LTC', '169': 'MANTA', '4200': 'MERLIN', near: 'NEAR', osmo: 'OSMO', rune: 'RUNE', '146': 'SONIC', saga: 'SAGA', '534352': 'SCROLL', '167000': 'TAIKO', tia: 'TIA', tron: 'TRX', vet: 'VET', '50': 'XDC', xtz: 'XTZ', ton: 'TON', xrp: 'XRP', xlm: 'XLM', zec: 'ZEC', dash: 'DASH', atom: 'ATOM', algo: 'ALGO', fil: 'FIL', stx: 'STX', '43114': 'AVAX', '137': 'POLYGON', '8453': 'BASE', '324': 'ZKSYNC', '1329': 'SEI', '25': 'CRO', '100': 'GNOSIS', '5000': 'MANTLE', '143': 'MONAD', '9745': 'PLASMA', '2020': 'RONIN', '130': 'UNICHAIN', inj: 'INJ', kavacosmos: 'KAVA', '250': 'FTM',
+  '1': 'ETH', sol: 'SOL', '56': 'BSC', sui: 'SUI', '42161': 'ARBITRUM', btc: 'BTC', '10': 'OPTIMISM', ada: 'ADA', apt: 'APT', '8217': 'KAIA', baby: 'BABYLON', band: 'BAND', '80094': 'BERA', bch: 'BCH', '199': 'BTT', '42220': 'CELO', '1116': 'CORE', doge: 'DOGE', dot: 'DOT', dym: 'DYM', egld: 'EGLD', '61': 'ETC', '747': 'FLOW', ksm: 'KSM', '59144': 'LINEA', ltc: 'LTC', '169': 'MANTA', '4200': 'MERLIN', near: 'NEAR', osmo: 'OSMO', rune: 'RUNE', '146': 'SONIC', saga: 'SAGA', '534352': 'SCROLL', '167000': 'TAIKO', tia: 'TIA', tron: 'TRX', vet: 'VET', '50': 'XDC', xtz: 'XTZ', ton: 'TON', xrp: 'XRP', xlm: 'XLM', zec: 'ZEC', dash: 'DASH', atom: 'ATOM', algo: 'ALGO', fil: 'FIL', stx: 'STX', '43114': 'AVAXC|AVAX', '137': 'MATIC|POLYGON2|POLYGON|POL', '8453': 'BASE', '324': 'ZKSYNC', '1329': 'SEI', '25': 'CRO', '100': 'GNOSIS', '5000': 'MANTLE', '143': 'MONAD', '9745': 'PLASMA', '2020': 'RONIN', '130': 'UNICHAIN', inj: 'INJ', kavacosmos: 'KAVA', '250': 'FTM',
 };
 
 interface CoinNet {
   network: string;
-  isNative?: boolean;
   contract?: string | null;
-  precision?: number;
-  memoNeeded?: boolean;
 }
 
-interface Coin {
-  code: string;
-  networks: CoinNet[];
+const KEEP_MS = 60 * 60_000;
+const books = new Map<string, { at: number; nets: Promise<CoinNet[]> }>();
+
+function netsOf(coin: string): Promise<CoinNet[]> {
+  const have = books.get(coin);
+  if (have && Date.now() - have.at < KEEP_MS) return have.nets;
+  const nets = call<CoinNet[] | { data?: CoinNet[] }>(null, 'exolix', `/currencies/${encodeURIComponent(coin)}/networks`)
+    .then((r) => (Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : []))
+    .catch((e: unknown) => {
+      if (e instanceof SvcError && (e.status === 400 || e.status === 404 || e.status === 422)) return [];
+      throw e;
+    });
+  books.set(coin, { at: Date.now(), nets });
+  nets.catch(() => books.delete(coin));
+  return nets;
 }
 
-let book: { at: number; coins: Promise<Coin[]> } | null = null;
-
-function coins(): Promise<Coin[]> {
-  if (!book || Date.now() - book.at > 60 * 60_000) {
-    const all = (async () => {
-      const page = (n: number) => call<{ data?: Coin[]; count?: number }>(null, 'exolix', `/currencies${query({ page: n, size: 100, withNetworks: true })}`);
-      const first = await page(1);
-      const pages = Math.min(12, Math.ceil((first.count ?? 0) / 100));
-      const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page(i + 2)));
-      return [first, ...rest].flatMap((r) => r.data ?? []);
-    })();
-    book = { at: Date.now(), coins: all };
-    all.catch(() => (book = null));
-  }
-  return book.coins;
+function codesOf(a: Asset): string[] {
+  const s = a.symbol.toUpperCase().replace('\u20AE', 'T');
+  if (!a.address) return a.net === 'ton' ? ['TON', 'GRAM'] : a.net === '137' ? ['POL', 'MATIC'] : [s];
+  return [...new Set([s, s.replace(/(\.E|0)$/, '')])].filter((x) => /^[A-Z0-9.]{1,24}$/.test(x));
 }
 
-function find(list: Coin[], a: Asset): { code: string; net: CoinNet } | null {
-  const code = EXOLIX_NETS[a.net];
-  if (!code) return null;
-  for (const c of list) {
-    for (const n of c.networks) {
-      if (n.network !== code) continue;
-      if (a.address) {
-        if (n.contract && (isEvm(a.net) ? n.contract.toLowerCase() === a.address.toLowerCase() : n.contract === a.address)) return { code: c.code, net: n };
-      } else if (c.code === a.symbol || (a.net === 'ton' && (c.code === 'TON' || c.code === 'GRAM'))) {
-        const empty = !n.contract || /^(0x)?0+$|^0xe{40}$|native/i.test(n.contract);
-        if (n.isNative || empty || a.net === '61') return { code: c.code, net: n };
-      }
-    }
+const NO_CONTRACT = /^(0x)?0+$|^0xe{40}$|^native$/i;
+
+async function find(a: Asset): Promise<{ code: string; network: string } | null> {
+  const nets = EXOLIX_NETS[a.net]?.split('|');
+  if (!nets) return null;
+  for (const coin of codesOf(a)) {
+    const list = (await netsOf(coin)).filter((n) => nets.includes(n.network));
+    const hit = list.find((n) => {
+      const c = n.contract ?? '';
+      if (a.address) return isEvm(a.net) ? c.toLowerCase() === a.address.toLowerCase() : c === a.address;
+      return !isEvm(a.net) || !c || NO_CONTRACT.test(c);
+    });
+    if (hit) return { code: coin, network: hit.network };
   }
   return null;
 }
@@ -70,11 +69,9 @@ export const exolix: SwapService = {
   site: 'https://exolix.com',
   fits: (a) => a.from.net in EXOLIX_NETS && a.to.net in EXOLIX_NETS,
   async offers(ask) {
-    const list = await coins();
-    const a = find(list, ask.from);
-    const b = find(list, ask.to);
-    if (!a || !b || (a.code === b.code && a.net.network === b.net.network)) return [];
-    const q = { coinFrom: a.code, networkFrom: a.net.network, coinTo: b.code, networkTo: b.net.network, amount: human(ask.from, ask.amount), rateType: 'float' };
+    const [a, b] = await Promise.all([find(ask.from), find(ask.to)]);
+    if (!a || !b || (a.code === b.code && a.network === b.network)) return [];
+    const q = { coinFrom: a.code, networkFrom: a.network, coinTo: b.code, networkTo: b.network, amount: human(ask.from, ask.amount), rateType: 'float' };
     const load = async (signal: AbortSignal | null) => {
       const { svcText } = await import('../../net/svc');
       const r = await svcText('exolix', `/rate${query(q)}`, { signal: signal ?? undefined, timeout: 18_000 });

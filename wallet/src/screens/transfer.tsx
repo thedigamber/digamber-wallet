@@ -13,6 +13,7 @@ import { useWallet } from '../app/store';
 import { toB64 } from '../core/bytes';
 import { AssetIcon } from '../ui/asset-icon';
 import { VAULT_FALLBACK, VaultMark } from '../ui/brand';
+import { CodeField, CodeGroup, aboutCode, sealPause, type SealState } from '../ui/code-seal';
 import { IconChevron, IconFlip, IconSwap } from '../ui/icons';
 import { Button, Detail, Field, HoldButton, Notice, Page, Sheet, Spinner } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
@@ -69,6 +70,7 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
   const [totp, setTotp] = useState('');
   const [codeSent, setCodeSent] = useState<string | null>(null);
   const [sendingCode, setSendingCode] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [spin, setSpin] = useState(0);
   const [done, setDone] = useState<{ amount: bigint; hash: string | null; title: string; to: string; note: string } | null>(null);
   const key = useRef(newKey());
@@ -207,6 +209,21 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
     }
   };
 
+  const sealState: SealState = accepted ? 'ok' : busy && dir === 'in' ? 'checking' : aboutCode(error) ? 'bad' : 'idle';
+  const sendCode = async () => {
+    setSendingCode(true);
+    setError(null);
+    try {
+      const r = await api.vaultCode();
+      setCodeSent(r.email || 'your email');
+      setEmailCode('');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'The code could not be sent. Try again.');
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
   const moveIn = async () => {
     if (!raw || !vault) return;
     setBusy(true);
@@ -222,10 +239,20 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
       key.current = newKey();
       await addActivity(itemFor('fromVault', VAULT_COIN, raw, { id: `vault:${move.id}`, hash: move.hash, status: move.status, counterparty: null }));
       settle();
+      if (vault.needsEmailCode || vault.needsTotp) {
+        setAccepted(true);
+        await sealPause();
+        setAccepted(false);
+      }
       setConfirmOpen(false);
       setDone({ amount: raw, hash: move.hash, title: 'Moving to your wallet', to: 'this wallet', note: 'It reaches this wallet in about a minute.' });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'The move could not be started. Try again.');
+      const text = e instanceof ApiError ? e.message : 'The move could not be started. Try again.';
+      setError(text);
+      if (aboutCode(text)) {
+        if (/email/i.test(text)) setEmailCode('');
+        else setTotp('');
+      }
     } finally {
       setBusy(false);
     }
@@ -372,35 +399,23 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
             </Detail>
           )}
         </div>
-        {dir === 'in' && vault?.needsEmailCode && (
-          <div className="mt-5 space-y-2">
-            <Field label="Email code" value={emailCode} onChange={(v) => setEmailCode(v.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6 digits" />
-            <Button
-              kind="secondary"
-              size="sm"
-              loading={sendingCode}
-              onClick={async () => {
-                setSendingCode(true);
-                setError(null);
-                try {
-                  const r = await api.vaultCode();
-                  setCodeSent(r.email || 'your email');
-                } catch (e) {
-                  setError(e instanceof ApiError ? e.message : 'The code could not be sent. Try again.');
-                } finally {
-                  setSendingCode(false);
+        {dir === 'in' && (vault?.needsEmailCode || vault?.needsTotp) && (
+          <CodeGroup state={sealState} size={112} className="mt-4">
+            {vault?.needsEmailCode && (
+              <CodeField
+                label="Email code"
+                value={emailCode}
+                onChange={setEmailCode}
+                action={
+                  <button type="button" onClick={sendCode} disabled={sendingCode} className="-my-2 py-2 text-[14px] font-semibold text-focus disabled:text-ink-3">
+                    {sendingCode ? 'Sending' : codeSent ? 'Send a new code' : 'Send code to my email'}
+                  </button>
                 }
-              }}
-            >
-              {codeSent ? 'Send a new code' : 'Send code to my email'}
-            </Button>
-            {codeSent && <p className="px-1 text-[13.5px] text-ink-3">We sent a code to {codeSent}.</p>}
-          </div>
-        )}
-        {dir === 'in' && vault?.needsTotp && (
-          <div className="mt-4">
-            <Field label="Two-factor code" value={totp} onChange={(v) => setTotp(v.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6 digits" />
-          </div>
+                note={codeSent ? `We sent a code to ${codeSent}.` : 'Tap Send code and type the 6 digits from the email.'}
+              />
+            )}
+            {vault?.needsTotp && <CodeField label="Two-factor code" value={totp} onChange={setTotp} note="From your authenticator app." />}
+          </CodeGroup>
         )}
         {error && (
           <Notice tone="bad" className="mt-4">

@@ -2,6 +2,7 @@ import type { Offer, SwapAsk } from './types';
 import { NoOffer } from './types';
 import { KEYED, SERVICES } from './services';
 import { plain, usdOf } from './units';
+import { isClosed } from '../chain/ending';
 import { mustNetwork } from '../chain/networks';
 
 export interface Priced {
@@ -33,6 +34,7 @@ const KEEP_MS = 100_000;
 const WATCH_MS = 6 * 60_000;
 
 export function fitting(ask: Pick<SwapAsk, 'from' | 'to'>, on: readonly string[]) {
+  if (isClosed(ask.from.net) || isClosed(ask.to.net)) return [];
   return SERVICES.filter((s) => (!KEYED.has(s.id) || on.includes(s.id)) && s.fits(ask));
 }
 
@@ -61,7 +63,7 @@ export function rank(offers: Offer[], ask: Pick<SwapAsk, 'from' | 'to' | 'amount
   const sane = all.filter((o) => {
     const got = units(o.out);
     if (mid !== null && got > mid * 1.06 && (fair === null || got > fair * 1.05)) return false;
-    return !(mid === null && fair !== null && got > fair * 1.25);
+    return !(mid === null && fair !== null && got > fair * (tops.size === 1 && o.min > 0n ? 2.5 : 1.25));
   });
   const best = new Map<string, Priced>();
   for (const offer of sane) {

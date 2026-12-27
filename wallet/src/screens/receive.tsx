@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { allNatives, assetKey, logoPath, nativeOf, type Asset } from '../chain/assets';
+import { isClosed, mayGrow } from '../chain/ending';
 import { formatAmount } from '../chain/format';
 import { needsOpening, openToken, openingOf, type Opening } from '../chain/more/open';
 import { fullName, isAdded, netIcon, network, type Network } from '../chain/networks';
@@ -11,6 +12,7 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge } from '../ui/asset-icon';
 import { CoinRow, CoinSearch, ListTitle, coinMatches } from '../ui/coin-row';
+import { EndingNote } from '../ui/ending';
 import { IconCopy, IconShare } from '../ui/icons';
 import { Button, HoldButton, Notice, Page, Spinner, useToast } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
@@ -19,9 +21,9 @@ import { Qr } from '../ui/qr';
 function PickList({ onPick }: { onPick: (a: Asset) => void }) {
   const h = useHoldings();
   const [q, setQ] = useState('');
-  const mine = h.holdings.map((x) => x.asset).filter((a) => coinMatches(a, q));
+  const mine = h.holdings.map((x) => x.asset).filter((a) => !isClosed(a.net) && coinMatches(a, q));
   const keys = new Set(h.holdings.map((x) => x.key));
-  const rest = allNatives().filter((a) => !keys.has(assetKey(a)) && coinMatches(a, q));
+  const rest = allNatives().filter((a) => mayGrow(a.net) && !keys.has(assetKey(a)) && coinMatches(a, q));
   return (
     <>
       <CoinSearch value={q} onChange={setQ} />
@@ -121,12 +123,12 @@ function TurnOn({ asset, state, onDone }: { asset: Asset; state: Opening; onDone
 
 export function Receive({ asset: initial }: { asset?: Asset }) {
   const nav = useNav();
-  const { addressOf } = useWallet();
+  const { addressOf, config } = useWallet();
   const toast = useToast();
   const [asset, setAsset] = useState<Asset | null>(initial ?? null);
   const address = asset ? addressOf(asset.net) : null;
   const n = asset ? network(asset.net) : null;
-  const evmCount = useMemo(() => allNatives().filter((a) => network(a.net)?.family === 'evm').length, []);
+  const evmCount = useMemo(() => allNatives().filter((a) => network(a.net)?.family === 'evm').length, [config]);
   const [opening, setOpening] = useState<Opening | null>(null);
   const [unknown, setUnknown] = useState(false);
   const gated = asset !== null && needsOpening(asset);
@@ -186,7 +188,8 @@ export function Receive({ asset: initial }: { asset?: Asset }) {
             </Notice>
           </div>
         )}
-        {(!gated || opening?.open || unknown) && (
+        <EndingNote net={asset.net} className="mx-auto mb-4 max-w-[340px]" />
+        {!isClosed(asset.net) && (!gated || opening?.open || unknown) && (
           <>
             <AnimatePresence mode="wait">
               <Card key={assetKey(asset)} asset={asset} address={address} />

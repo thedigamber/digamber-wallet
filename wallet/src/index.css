@@ -63,6 +63,7 @@
   --down: #d93b41;
   --warn: #b86a00;
   --gold: #c99532;
+  --seal-light: #0a0e17;
   --focus: #2f6fed;
   --scrim: rgb(6 9 16 / 0.42);
   --glass: rgb(255 255 255 / 0.86);
@@ -93,6 +94,7 @@
     --down: #ff6b6f;
     --warn: #f5a524;
     --gold: #e6b75a;
+    --seal-light: #ffffff;
     --focus: #6f9bff;
     --scrim: rgb(0 0 0 / 0.6);
     --glass: rgb(20 24 33 / 0.82);
@@ -123,6 +125,7 @@
   --down: #ff6b6f;
   --warn: #f5a524;
   --gold: #e6b75a;
+  --seal-light: #ffffff;
   --focus: #6f9bff;
   --scrim: rgb(0 0 0 / 0.6);
   --glass: rgb(20 24 33 / 0.82);
@@ -463,4 +466,52 @@ html.dv-win:not(.dv-cursor-off) :where(:disabled, [aria-disabled='true'], .curso
 
 .dv-tap .core {
   fill: var(--dv-tap, var(--gold));
+}
+
+.otp-cell {
+  background-image: linear-gradient(180deg, var(--sunken), var(--raised) 26%, var(--raised) 74%, var(--sunken));
+}
+.otp-scan {
+  animation: otp-scan 1.15s ease-in-out infinite;
+}
+@keyframes otp-scan {
+  0%, 60%, 100% { box-shadow: 0 0 0 1px var(--line-strong); }
+  25% { box-shadow: 0 0 0 1.5px var(--gold); }
+}
+.seal-orbit {
+  animation: seal-orbit 1.15s linear infinite;
+}
+.seal-orbit-lead {
+  animation-name: seal-orbit-lead;
+}
+.seal-beat {
+  animation: seal-beat 1.15s ease-in-out infinite;
+}
+.seal-wait {
+  transform-origin: 60px 60px;
+  animation: seal-wait 2.6s ease-in-out infinite;
+}
+@keyframes seal-orbit {
+  to { stroke-dashoffset: -100; }
+}
+@keyframes seal-orbit-lead {
+  from { stroke-dashoffset: -17; }
+  to { stroke-dashoffset: -117; }
+}
+@keyframes seal-beat {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@keyframes seal-wait {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .otp-scan,
+  .seal-orbit,
+  .seal-orbit-lead,
+  .seal-beat,
+  .seal-wait {
+    animation: none;
+  }
 }

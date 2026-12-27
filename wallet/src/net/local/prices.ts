@@ -88,9 +88,11 @@ async function fetchChunk(ids: string[]): Promise<Record<string, Price | null>> 
     getJson<Obj>(`${LLAMA}/prices/current/${joined}?searchWidth=4h`, { timeout: 10000 }),
     getJson<Obj>(`${LLAMA}/percentage/${joined}?period=24h`, { timeout: 10000 }).catch(() => ({ coins: {} }) as Obj),
   ]);
+  const gone = ids.filter((id) => pick(now.coins, id) === undefined);
+  const late = gone.length ? await getJson<Obj>(`${LLAMA}/prices/current/${gone.join(',')}?searchWidth=26h`, { timeout: 8000 }).catch(() => null) : null;
   const result: Record<string, Price | null> = {};
   for (const id of ids) {
-    const p = pick(now.coins, id) as Obj | undefined;
+    const p = (pick(now.coins, id) ?? pick(late?.coins, id)) as Obj | undefined;
     const price = p ? Number(p.price) : NaN;
     const confidence = p && p.confidence !== undefined ? Number(p.confidence) : 1;
     if (!Number.isFinite(price) || price <= 0 || confidence < 0.5) {

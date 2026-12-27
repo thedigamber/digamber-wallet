@@ -1,3 +1,5 @@
+import { isClosed } from './ending';
+
 export type Family = 'evm' | 'utxo' | 'sol' | 'tron' | 'ton' | 'xrp' | 'cosmos' | 'sui' | 'aptos' | 'near' | 'stellar' | 'polkadot' | 'cardano' | 'algorand' | 'tezos' | 'mvx' | 'vechain' | 'filecoin' | 'stacks' | 'coin';
 
 export type MemoKind = 'tag' | 'memo' | 'comment';
@@ -312,7 +314,7 @@ export function lendNetwork(a: AddedNetwork): void {
 }
 
 export function allNetworks(): Network[] {
-  return [...BY_ID.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  return [...BY_ID.values()].filter((n) => !isClosed(n.id)).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 }
 
 export function network(id: string): Network | undefined {

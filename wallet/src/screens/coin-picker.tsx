@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { assetKey, type Asset } from '../chain/assets';
+import { isClosed, mayGrow } from '../chain/ending';
 import { formatAmount } from '../chain/format';
 import { allNetworks, netMatches, network } from '../chain/networks';
 import { netsForToken, tokenIdOf } from '../chain/token-id';
@@ -47,15 +48,18 @@ export function NetworkSheet({ open, onClose, value, onPick, all, only }: { open
   );
 }
 
-export function CoinPicker({ open, title, onClose, onPick, funded, skip }: { open: boolean; title: string; onClose: () => void; onPick: (a: Asset) => void; funded?: boolean; skip?: Asset | null }) {
+export function CoinPicker({ open, title, onClose, onPick, funded, skip, grow }: { open: boolean; title: string; onClose: () => void; onPick: (a: Asset) => void; funded?: boolean; skip?: Asset | null; grow?: boolean }) {
   return (
     <Sheet open={open} onClose={onClose} title={title}>
-      {open && <PickerBody onPick={onPick} funded={Boolean(funded)} skip={skip ?? null} />}
+      {open && <PickerBody onPick={onPick} funded={Boolean(funded)} skip={skip ?? null} grow={Boolean(grow)} />}
     </Sheet>
   );
 }
 
-function PickerBody({ onPick, funded, skip }: { onPick: (a: Asset) => void; funded: boolean; skip: Asset | null }) {
+const goesOn = (a: Asset) => mayGrow(a.net);
+const reachable = (a: Asset) => !isClosed(a.net);
+
+function PickerBody({ onPick, funded, skip, grow }: { onPick: (a: Asset) => void; funded: boolean; skip: Asset | null; grow: boolean }) {
   const h = useHoldings();
   const { prefs } = useWallet();
   const [q, setQ] = useState('');
@@ -65,7 +69,7 @@ function PickerBody({ onPick, funded, skip }: { onPick: (a: Asset) => void; fund
   const [trouble, setTrouble] = useState<string | null>(null);
   const own = useMemo(() => h.holdings.filter((x) => (funded ? x.raw > 0n : true)).map((x) => x.asset), [h.holdings, funded]);
   const skipKey = skip ? assetKey(skip) : '';
-  const { list, loading } = useCoinFind({ q, net, own });
+  const { list, loading } = useCoinFind({ q, net, own, ok: grow ? goesOn : reachable });
   const shown = list.filter((a) => assetKey(a) !== skipKey);
   const chips = net && !TOP_NETS.includes(net) ? [net, ...TOP_NETS] : TOP_NETS;
   const typed = q.trim();

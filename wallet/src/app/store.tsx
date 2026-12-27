@@ -6,6 +6,7 @@ import { deriveAddresses, type Addresses, type SolPath } from '../core/keys';
 import { evmAccount, normalizePhrase } from '../core/phrase';
 import { KeyBox, addDeviceKey, changePassword as rewrapPassword, createKeyBox, removeDeviceKey, unlockWithDeviceKey, unlockWithPassword } from '../core/seal';
 import type { Asset } from '../chain/assets';
+import { applyEndings } from '../chain/ending';
 import { network, applyAddedNetworks, type AddedNetwork } from '../chain/networks';
 import { Me, WalletConfig, api } from './api';
 import { fingerprintForget, fingerprintLoad, fingerprintSave, fingerprintStatus } from './bridge';
@@ -114,6 +115,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [fingerprint, setFp] = useState({ available: false, saved: false });
   const sessionRef = useRef<Session | null>(null);
   const prefsRef = useRef<Prefs>(DEFAULT_PREFS);
+  const heard = useRef(false);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -122,8 +124,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [w, p] = await Promise.all([idbGet<StoredWallet>('wallet'), idbGet<Prefs>('prefs')]);
+      const [w, p, nets] = await Promise.all([idbGet<StoredWallet>('wallet'), idbGet<Prefs>('prefs'), idbGet<unknown>('nets').catch(() => null)]);
       if (!alive) return;
+      if (nets && !heard.current) applyEndings(nets);
       if (p) {
         prefsRef.current = { ...DEFAULT_PREFS, ...p };
         applyAddedNetworks(prefsRef.current.ownNets ?? []);
@@ -136,7 +139,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     })().catch(() => setPhase('new'));
     api
       .config()
-      .then((c) => alive && setConfig(c))
+      .then((c) => {
+        if (!alive) return;
+        if (c.nets) {
+          heard.current = true;
+          applyEndings(c.nets);
+          idbSet('nets', c.nets).catch(() => undefined);
+        }
+        setConfig(c);
+      })
       .catch(() => undefined);
     return () => {
       alive = false;

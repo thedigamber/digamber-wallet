@@ -1127,7 +1127,7 @@ function FinishedBody({ finished, onClose }: { finished: Finished; onClose: () =
     <div className="flex flex-col items-center pb-2 pt-4 text-center">
       <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring.bouncy} className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-up text-white">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <motion.path d="m5 12.5 4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, delay: 0.15, ease: [0.22, 1, 0.36, 1] }} />
+          <motion.path d="m5 12.5 4.5 4.5L19 7.5" initial={{ pathLength: 0.02, pathSpacing: 3, opacity: 0 }} animate={{ pathLength: 1, pathSpacing: 3, opacity: 1 }} transition={{ duration: 0.4, delay: 0.15, ease: [0.22, 1, 0.36, 1], opacity: { duration: 0.01, delay: 0.15 } }} />
         </svg>
       </motion.span>
       <h3 className="mt-4 text-balance text-[21px] font-semibold tracking-[-0.02em]">{finished.title}</h3>

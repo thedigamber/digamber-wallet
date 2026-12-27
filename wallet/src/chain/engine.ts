@@ -1,6 +1,7 @@
 import { solSecret, tronKey, utxoKey, type Addresses, type SolPath } from '../core/keys';
 import { assetKey, type Asset } from './assets';
 import { evmBalances, evmPlan, evmReadToken, evmSend, evmSight } from './evm';
+import { isClosed } from './ending';
 import { moduleOf } from './more';
 import { mustNetwork, network, type Family, type UtxoNetwork } from './networks';
 import { solBalances, solHistory, solPlan, solReadToken, solSend, solStatus } from './sol';
@@ -188,7 +189,7 @@ export interface Found {
 export async function loadBalances(addresses: Addresses, assets: Asset[]): Promise<{ balances: Map<string, bigint>; failed: string[]; found: Found[] }> {
   const byNet = new Map<string, Asset[]>();
   for (const a of assets) {
-    if (!network(a.net)) continue;
+    if (!network(a.net) || isClosed(a.net)) continue;
     const list = byNet.get(a.net) ?? [];
     list.push(a);
     byNet.set(a.net, list);

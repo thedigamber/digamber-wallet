@@ -42,9 +42,15 @@ async function balances(net: Network, owner: string): Promise<FamilyBalances> {
   return { balances: new Map([[nativeKey(net), await balanceOf(coinNet(net), owner)]]), found: [] };
 }
 
+const ACTION_FEE = 5000;
+
 async function rateOf(n: CoinNetwork): Promise<number> {
   if (n.kind === 'dash') return 1.5;
   const r = await book<{ result?: string }>(n, '/api/v2/estimatefee/3').catch(() => null);
+  if (n.kind === 'zec') {
+    const own = Math.round(Number(r?.result ?? 0) * 1e8);
+    return own >= 1000 && own <= 10 * ACTION_FEE ? own : ACTION_FEE;
+  }
   const perKb = Number(r?.result ?? 0);
   const v = perKb > 0 ? (perKb * 1e8) / 1000 : 0;
   return Math.min(50, Math.max(1.05, v));
@@ -70,7 +76,7 @@ function hexScript(b: Uint8Array): string {
 function feeFor(n: CoinNetwork, rate: number, ins: number, outBytes: number[]): bigint {
   if (n.kind === 'zec') {
     const actions = Math.max(2, ins, Math.ceil(outBytes.reduce((s, x) => s + x, 0) / 34));
-    return BigInt(5000 * actions);
+    return BigInt(Math.ceil(rate) * actions);
   }
   return BigInt(Math.ceil(coinSize(ins, outBytes.reduce((s, x) => s + x, 0)) * rate));
 }
@@ -144,7 +150,7 @@ export async function coinPush(n: CoinNetwork, raw: string, txid: string): Promi
       if (r.status !== 200 && !/already|known/i.test(r.text)) throw new SvcError(r.text.slice(0, 300), r.status, r.text);
     }
   } catch (err) {
-    if (err instanceof SvcError && err.status === 0) return txid;
+    if (err instanceof SvcError && (err.status === 0 || err.status >= 500)) return txid;
     throw refused(err);
   }
   return txid;

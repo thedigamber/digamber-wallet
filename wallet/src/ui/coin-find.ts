@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CATALOG_NETS, STABLES, allNatives, assetKey, isPopular, loadCatalog, type Asset } from '../chain/assets';
+import { isClosed } from '../chain/ending';
 import { isCalled, netWords, network } from '../chain/networks';
 import { useWallet } from '../app/store';
 
@@ -42,10 +43,10 @@ export const TOP_COINS: string[] = ['btc:native', '1:native', '56:native', 'sol:
 
 export function useCoinFind(o: { q: string; net: string | null; own: Asset[]; ok?: (a: Asset) => boolean; max?: number }): { list: Asset[]; loading: boolean } {
   const query = o.q.trim().toLowerCase();
-  const nets = useMemo(() => (o.net ? (CATALOG_NETS.has(o.net) ? [o.net] : []) : query ? [...CATALOG_NETS] : []), [o.net, query === '']);
+  const { prefs, config } = useWallet();
+  const nets = useMemo(() => (o.net ? (CATALOG_NETS.has(o.net) ? [o.net] : []) : query ? [...CATALOG_NETS].filter((n) => !isClosed(n)) : []), [o.net, query === '', config]);
   const { assets, loading } = useCatalogs(nets, nets.length > 0);
-  const { prefs } = useWallet();
-  const natives = useMemo(() => allNatives(), [prefs.ownNets]);
+  const natives = useMemo(() => allNatives(), [prefs.ownNets, config]);
   const ownKey = o.own.map(assetKey).join('|');
   const list = useMemo(() => {
     const seen = new Set<string>();

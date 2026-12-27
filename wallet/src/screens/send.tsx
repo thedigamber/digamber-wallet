@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { VAULT_COIN, isNative, mayGoFree, nativeOf, sameAsset, type Asset } from '../chain/assets';
+import { isClosed } from '../chain/ending';
 import { formatAmount, parseAmount, shortAddress, toDecimal, toNumber, trimDecimal } from '../chain/format';
 import { mustNetwork, network, txUrl } from '../chain/networks';
 import { memoKind, memoProblem, memoWords } from '../chain/memo';
@@ -54,7 +55,7 @@ function AssetStep({ onPick, toFilter }: { onPick: (a: Asset) => void; toFilter:
   const { prefs } = useWallet();
   const [q, setQ] = useState('');
   const list = h.holdings
-    .filter((x) => (toFilter ? toFilter.includes(x.asset.net) : true))
+    .filter((x) => !isClosed(x.asset.net) && (toFilter ? toFilter.includes(x.asset.net) : true))
     .filter((x) => {
       const t = q.trim().toLowerCase();
       if (!t) return true;
@@ -454,7 +455,7 @@ function SuccessMark() {
       <span className="ring-pulse absolute inset-0 rounded-full bg-up/25" />
       <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring.bouncy} className="absolute inset-2 rounded-full bg-up" />
       <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="relative" aria-hidden="true">
-        <motion.path d="m5 12.5 4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45, delay: 0.25, ease: [0.22, 1, 0.36, 1] }} />
+        <motion.path d="m5 12.5 4.5 4.5L19 7.5" initial={{ pathLength: 0.02, pathSpacing: 3, opacity: 0 }} animate={{ pathLength: 1, pathSpacing: 3, opacity: 1 }} transition={{ duration: 0.45, delay: 0.25, ease: [0.22, 1, 0.36, 1], opacity: { duration: 0.01, delay: 0.25 } }} />
       </svg>
     </div>
   );

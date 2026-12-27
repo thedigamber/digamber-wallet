@@ -1,0 +1,13 @@
+{
+  "81457": { "state": "closed", "text": "Blast shut down in November 2026. Its team set aside the ETH and DAI of its users on Ethereum, and the Blast site explains how to claim them.", "link": "https://blast.io/en" },
+  "1284": { "state": "closed", "text": "Moonbeam stopped on 31 July 2026, so nothing can be sent there any more." },
+  "7000": { "state": "closed", "text": "ZetaChain stopped on 9 December 2026. ZETA moved to Solana one to one, and the ZetaChain site explains how to claim it.", "link": "https://www.zetachain.com" },
+  "kuji": { "state": "closed", "text": "Kujira has stopped, so nothing can be sent there any more." },
+  "534352": { "state": "closing", "by": "2026-12-31", "ends": "2027-01-06", "text": "Scroll closes to the public in early January 2027. Its team asks everyone to move their coins to Ethereum before 1 January 2027.", "after": "Scroll closed to the public in January 2027, so nothing can be sent there any more.", "link": "https://scroll.io/bridge" },
+  "2741": { "state": "closing", "text": "Abstract is shutting down and has run in limited mode since 15 December 2026. The last day is not announced yet, and USDC left there may be lost. Move your coins out as soon as you can.", "after": "Abstract has shut down, so nothing can be sent there any more.", "link": "https://migrate.abs.xyz" },
+  "288": { "state": "closing", "by": "2027-02-13", "ends": "2027-02-21", "text": "Boba Network stops on 21 February 2027. Its own bridge needs 7 days, so move your coins out well before that day.", "after": "Boba Network stopped on 21 February 2027, so nothing can be sent there any more.", "link": "https://hub.boba.network/bridge" },
+  "60808": { "state": "closing", "by": "2027-03-19", "ends": "2027-03-20", "text": "BOB stops on 20 March 2027. Move your coins out before that day.", "after": "BOB stopped on 20 March 2027. Coins that came through its own bridge can be claimed on Ethereum for 12 months.", "link": "https://app.gobob.xyz" },
+  "strd": { "state": "closing", "text": "Stride is shutting down. The last day is not announced yet, so move your coins out soon.", "after": "Stride has shut down, so nothing can be sent there any more." },
+  "48900": { "state": "care", "text": "Zircuit is only kept running for now. Its team asks users to move their coins out at their own pace." },
+  "42170": { "state": "care", "text": "Arbitrum Nova is in maintenance only. The Arbitrum DAO asks users to move to Arbitrum One." }
+}
