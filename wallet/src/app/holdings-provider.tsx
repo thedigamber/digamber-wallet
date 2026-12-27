@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { STABLES, VAULT_COIN, assetKey, cleanAsset, defaultAssets, isPopular, knownAsset, loadCatalog, nativeOf, priceId, type Asset } from '../chain/assets';
+import { STABLES, VAULT_COIN, assetKey, cleanAsset, defaultAssets, isPopular, knownAsset, loadCatalog, logoPath, nativeOf, priceId, type Asset } from '../chain/assets';
 import { endingNets, isClosed } from '../chain/ending';
 import { formatFiat, formatPrice, toNumber } from '../chain/format';
 import { givenUp, loadBalances, mayRecover, ownerOf, remoteHistory, txSight, type Found, type RemoteTx } from '../chain/engine';
@@ -30,7 +30,7 @@ function vaultItem(m: VaultMove): ActivityItem {
   });
 }
 
-function remoteItem(net: string, tx: RemoteTx): ActivityItem {
+function remoteItem(net: string, tx: RemoteTx, icon: string | null): ActivityItem {
   return {
     id: `${net}:${tx.hash}:${tx.asset}`,
     kind: tx.out ? 'sent' : 'received',
@@ -38,7 +38,7 @@ function remoteItem(net: string, tx: RemoteTx): ActivityItem {
     asset: tx.asset,
     symbol: tx.symbol,
     decimals: tx.decimals,
-    icon: null,
+    icon,
     amount: tx.amount,
     counterparty: tx.counterparty,
     hash: tx.hash,
@@ -270,11 +270,11 @@ export function HoldingsProvider({ children }: { children: React.ReactNode }) {
     if (remoteAt.current.key === key && Date.now() - remoteAt.current.at < 120_000) return;
     remoteAt.current = { at: Date.now(), key };
     let alive = true;
-    const shown = new Set(assets.map(assetKey));
+    const shown = new Map(assets.map((a) => [assetKey(a), logoPath(a)]));
     Promise.all(
       nets.map(async (net) => {
         const txs = await remoteHistory(net, ownerOf(addresses, net)).catch(() => []);
-        return txs.filter((t) => /^[1-9]\d*$/.test(String(t.amount)) && shown.has(t.asset)).map((t) => remoteItem(net, t));
+        return txs.filter((t) => /^[1-9]\d*$/.test(String(t.amount)) && shown.has(t.asset)).map((t) => remoteItem(net, t, shown.get(t.asset) ?? null));
       }),
     ).then((lists) => alive && setRemote(lists.flat()));
     return () => {

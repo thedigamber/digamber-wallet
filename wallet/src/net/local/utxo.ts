@@ -1,5 +1,6 @@
 import { UpstreamError, TtlCache, firstOk, getJson, getText, out } from '../out';
 import { failure, json } from '../api';
+import * as Electrum from './electrum';
 
 const B58 = '[1-9A-HJ-NP-Za-km-z]';
 
@@ -7,7 +8,7 @@ interface Coin {
   symbol: string;
   address: RegExp;
   esplora: string[];
-  blockbook: string[];
+  electrum?: boolean;
   blockcypher: string;
   minRate: number;
   maxRate: { slow: number; normal: number; fast: number };
@@ -19,7 +20,6 @@ const COINS: Record<string, Coin> = {
     symbol: 'BTC',
     address: new RegExp(`^(bc1[02-9ac-hj-np-z]{8,87}|[13]${B58}{25,34})$`),
     esplora: ['https://mempool.space/api', 'https://blockstream.info/api'],
-    blockbook: [],
     blockcypher: 'btc/main',
     minRate: 1,
     maxRate: { slow: 2000, normal: 2000, fast: 2000 },
@@ -29,7 +29,6 @@ const COINS: Record<string, Coin> = {
     symbol: 'LTC',
     address: new RegExp(`^(ltc1[02-9ac-hj-np-z]{8,87}|[LM3]${B58}{25,34})$`),
     esplora: ['https://litecoinspace.org/api'],
-    blockbook: [],
     blockcypher: 'ltc/main',
     minRate: 1,
     maxRate: { slow: 2000, normal: 2000, fast: 2000 },
@@ -39,7 +38,7 @@ const COINS: Record<string, Coin> = {
     symbol: 'DOGE',
     address: new RegExp(`^[DA9]${B58}{25,34}$`),
     esplora: [],
-    blockbook: ['https://doge1.trezor.io', 'https://doge2.trezor.io'],
+    electrum: true,
     blockcypher: 'doge/main',
     minRate: 1000,
     maxRate: { slow: 1000, normal: 2000, fast: 5000 },
@@ -171,63 +170,19 @@ const esplora: Source = {
   },
 };
 
-const blockbook: Source = {
-  async account(base, addr) {
-    const j = obj(await getJson(`${base}/api/v2/address/${addr}?details=basic`));
-    return { confirmed: sats(j.balance).toString(), unconfirmed: sats(j.unconfirmedBalance || '0').toString() };
+const QUICK = { total: 9000, brisk: true };
+
+const electrum: Source = {
+  account: (coin, addr) => Electrum.account(coin, addr, QUICK),
+  async utxos(coin, addr) {
+    const got = await Electrum.utxos(coin, addr, QUICK);
+    return got.filter((u) => !u.coinbase || u.confirmations >= Electrum.COINS[coin].ripe).map(({ txid, vout, value, confirmed }) => ({ txid, vout, value, confirmed }));
   },
-  async utxos(base, addr) {
-    const j = await getJson(`${base}/api/v2/utxo/${addr}`);
-    if (!Array.isArray(j)) throw new UpstreamError('bad utxos');
-    return list(j).map((u) => ({ txid: String(u.txid), vout: Number(u.vout), value: sats(u.value).toString(), confirmed: Number(u.confirmations) > 0 }));
-  },
-  async fees(base) {
-    const rate = async (blocks: number) => {
-      const j = obj(await getJson(`${base}/api/v2/estimatefee/${blocks}`));
-      const perKb = Number(j.result);
-      if (!Number.isFinite(perKb) || perKb <= 0) return 0;
-      return (perKb * 1e8) / 1000;
-    };
-    const [fast, normal, slow] = await Promise.all([rate(2), rate(6), rate(12)]);
-    return { fast, normal, slow };
-  },
-  async hex(base, txid) {
-    const j = obj(await getJson(`${base}/api/v2/tx/${txid}`));
-    if (typeof j.hex !== 'string' || !/^[0-9a-f]+$/i.test(j.hex)) throw new UpstreamError('bad hex');
-    return j.hex;
-  },
-  async broadcast(base, hex) {
-    const r = await out(`${base}/api/v2/sendtx/`, { text: hex });
-    let j: Obj | null = null;
-    try {
-      j = obj(JSON.parse(r.text));
-    } catch {
-      j = null;
-    }
-    if (j && typeof j.result === 'string' && TXID.test(j.result)) return j.result.toLowerCase();
-    const e = j && j.error ? j.error : null;
-    const message = e ? String(typeof e === 'object' ? obj(e).message || '' : e) : r.text;
-    throw new UpstreamError('rejected', r.status, message.slice(0, 400), r.status === 400 || Boolean(e));
-  },
-  async status(base, txid) {
-    const r = await out(`${base}/api/v2/tx/${txid}`);
-    if (r.status === 400 || r.status === 404) return 'missing';
-    if (!r.ok) throw new UpstreamError(`upstream ${r.status}`, r.status);
-    return Number(obj(JSON.parse(r.text)).confirmations) > 0 ? 'done' : 'pending';
-  },
-  async history(base, addr) {
-    const j = obj(await getJson(`${base}/api/v2/address/${addr}?details=txs&pageSize=25`));
-    return list(j.transactions)
-      .slice(0, 30)
-      .map((t) => ({
-        txid: String(t.txid),
-        confirmed: Number(t.confirmations) > 0,
-        time: t.blockTime ? Number(t.blockTime) * 1000 : null,
-        fee: t.fees === undefined ? null : sats(t.fees),
-        ins: list(t.vin).map((v) => ({ address: first(v.addresses), value: v.value === undefined ? 0n : sats(v.value) })),
-        outs: list(t.vout).map((v) => ({ address: first(v.addresses), value: v.value === undefined ? 0n : sats(v.value) })),
-      }));
-  },
+  fees: (coin) => Electrum.fees(coin, QUICK),
+  hex: (coin, txid) => Electrum.rawTx(coin, txid, QUICK),
+  broadcast: (coin, raw) => Electrum.broadcast(coin, raw, { ...QUICK, total: 16_000 }),
+  status: (coin, txid) => Electrum.status(coin, txid, QUICK),
+  history: (coin, addr) => Electrum.history(coin, addr, { ...QUICK, total: 14_000 }),
 };
 
 const blockcypher: Source = {
@@ -289,7 +244,7 @@ function sources(coin: string): Array<{ kind: Source; base: string }> {
   const c = COINS[coin];
   return [
     ...c.esplora.map((base) => ({ kind: esplora, base })),
-    ...c.blockbook.map((base) => ({ kind: blockbook, base })),
+    ...(c.electrum ? [{ kind: electrum, base: coin }] : []),
     { kind: blockcypher, base: `https://api.blockcypher.com/v1/${c.blockcypher}` },
   ];
 }

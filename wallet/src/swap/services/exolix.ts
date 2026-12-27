@@ -16,6 +16,9 @@ interface CoinNet {
 }
 
 const KEEP_MS = 60 * 60_000;
+const KIND_MS = 15 * 60_000;
+const SLOW: ReadonlySet<string> = new Set(['btc', 'bch']);
+const kinds = new Map<string, { at: number; kind: 'float' | 'fixed' }>();
 const books = new Map<string, { at: number; nets: Promise<CoinNet[]> }>();
 
 function netsOf(coin: string): Promise<CoinNet[]> {
@@ -71,10 +74,12 @@ export const exolix: SwapService = {
   async offers(ask) {
     const [a, b] = await Promise.all([find(ask.from), find(ask.to)]);
     if (!a || !b || (a.code === b.code && a.network === b.network)) return [];
-    const q = { coinFrom: a.code, networkFrom: a.network, coinTo: b.code, networkTo: b.network, amount: human(ask.from, ask.amount), rateType: 'float' };
-    const load = async (signal: AbortSignal | null) => {
+    const q = { coinFrom: a.code, networkFrom: a.network, coinTo: b.code, networkTo: b.network, amount: human(ask.from, ask.amount) };
+    const pair = [q.coinFrom, q.networkFrom, q.coinTo, q.networkTo].join(' ');
+    const known = kinds.get(pair);
+    const load = async (rateType: 'float' | 'fixed'): Promise<bigint | null> => {
       const { svcText } = await import('../../net/svc');
-      const r = await svcText('exolix', `/rate${query(q)}`, { signal: signal ?? undefined, timeout: 18_000 });
+      const r = await svcText('exolix', `/rate${query({ ...q, rateType })}`, { signal: ask.signal ?? undefined, timeout: 18_000 });
       const d = (() => {
         try {
           return JSON.parse(r.text) as Rate;
@@ -85,30 +90,40 @@ export const exolix: SwapService = {
       const amount = Number(q.amount);
       if (d.minAmount !== undefined && amount < Number(d.minAmount)) throw new NoOffer('small', String(d.minAmount));
       if (d.maxAmount !== undefined && d.maxAmount !== null && amount > Number(d.maxAmount)) throw new NoOffer('large');
+      if (r.status === 422 && /pair is not available/i.test(r.text)) return null;
       if (r.status !== 200) throw new NoOffer('none');
-      const out = fromHuman(d.toAmount, ask.to.decimals);
-      if (out <= 0n) throw new NoOffer('none');
-      return out;
+      const got = fromHuman(d.toAmount, ask.to.decimals);
+      if (got <= 0n) throw new NoOffer('none');
+      return got;
     };
-    const out = await load(ask.signal);
+    const first = known && Date.now() - known.at < KIND_MS ? known.kind : 'float';
+    let kind: 'float' | 'fixed' = first;
+    let out = await load(kind);
+    if (out === null && !SLOW.has(ask.from.net)) {
+      kind = first === 'float' ? 'fixed' : 'float';
+      out = await load(kind);
+    }
+    if (out === null) throw new NoOffer('none');
+    kinds.set(pair, { at: Date.now(), kind });
+    const shown = out;
     return [
       make({
         service: 'exolix',
         name: 'Exolix',
         icon: 'exolix',
-        out,
+        out: shown,
         min: 0n,
         seconds: 900,
-        floating: true,
+        floating: kind === 'float',
         route: 'deposit',
         prepare: async () => {
           const r = await call<{ id?: string; depositAddress?: string; depositExtraId?: string | null; amount?: number; amountTo?: number }>(null, 'exolix', '/transactions', {
-            json: { ...q, amount: Number(q.amount), withdrawalAddress: ask.recipient, withdrawalExtraId: ask.recipientMemo ?? '', refundAddress: ask.sender, refundExtraId: '' },
+            json: { ...q, rateType: kind, amount: Number(q.amount), withdrawalAddress: ask.recipient, withdrawalExtraId: ask.recipientMemo ?? '', refundAddress: ask.sender, refundExtraId: '' },
             timeout: 40_000,
           });
           if (!r.id || !r.depositAddress) throw new NoOffer('none');
           const got = fromHuman(r.amountTo, ask.to.decimals);
-          return { out: got > 0n ? got : out, min: 0n, action: { kind: 'pay' as const, to: r.depositAddress, amount: ask.amount, memo: r.depositExtraId || null }, track: { service: 'exolix', id: r.id, deposit: r.depositAddress }, until: soon(240) };
+          return { out: got > 0n ? got : shown, min: 0n, action: { kind: 'pay' as const, to: r.depositAddress, amount: ask.amount, memo: r.depositExtraId || null }, track: { service: 'exolix', id: r.id, deposit: r.depositAddress }, until: soon(240) };
         },
       }),
     ];

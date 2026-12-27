@@ -1,0 +1,58 @@
+{
+  "doge": {
+    "tls": ["electrum1.cipig.net:20060", "electrum2.cipig.net:20060", "dogecoin.stackwallet.com:50022"],
+    "wss": ["electrum1.cipig.net:30060", "electrum2.cipig.net:30060"],
+    "pkh": "1e",
+    "sh": "16",
+    "genesis": "1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691",
+    "clock": 68,
+    "late": 10800,
+    "ripe": 240
+  },
+  "bch": {
+    "tls": [
+      "electrum.imaginary.cash:50002",
+      "bch.imaginary.cash:50002",
+      "blackie.c3-soft.com:50002",
+      "cashnode.bch.ninja:50002",
+      "bch.soul-dev.com:50002",
+      "bch.loping.net:50002",
+      "fulcrum.greyh.at:50002"
+    ],
+    "wss": [
+      "electrum.imaginary.cash:50004",
+      "bch.imaginary.cash:50004",
+      "blackie.c3-soft.com:50004",
+      "cashnode.bch.ninja:50004",
+      "bch.soul-dev.com:50004",
+      "bch.loping.net:50004"
+    ],
+    "pkh": "00",
+    "sh": "05",
+    "cash": "bitcoincash",
+    "mark": { "height": 661648, "hash": "0000000000000000029e471c41818d24b8b74c911071c4ef0b4a0509f9b5a8ce" },
+    "clock": 68,
+    "late": 43200,
+    "ripe": 100
+  },
+  "dash": {
+    "tls": ["electrum1.cipig.net:20061", "electrum2.cipig.net:20061"],
+    "wss": ["electrum1.cipig.net:30061", "electrum2.cipig.net:30061"],
+    "pkh": "4c",
+    "sh": "10",
+    "genesis": "00000ffd590b1485b3caadc19b22e6379c733355108f107a430458cdf3407ab6",
+    "clock": 68,
+    "late": 14400,
+    "ripe": 100
+  },
+  "zec": {
+    "tls": ["electrum1.cipig.net:20058", "electrum2.cipig.net:20058"],
+    "wss": ["electrum1.cipig.net:30058", "electrum2.cipig.net:30058"],
+    "pkh": "1cb8",
+    "sh": "1cbd",
+    "genesis": "00040fe8ec8471911baa1db1266ea15dd06b4a8a5c453883c000b031973dce08",
+    "clock": 100,
+    "late": 14400,
+    "ripe": 100
+  }
+}

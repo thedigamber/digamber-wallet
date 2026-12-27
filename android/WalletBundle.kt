@@ -102,7 +102,11 @@ class WalletBundle(private val assets: AssetManager) {
         const val ROOT = "wallet"
         const val INDEX = "index.html"
         const val CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; " +
-            "connect-src 'self' https://rpc.walletconnect.org https://verify.walletconnect.org wss://relay.walletconnect.org; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; " +
+            "connect-src 'self' https://rpc.walletconnect.org https://verify.walletconnect.org wss://relay.walletconnect.org " +
+            "wss://electrum1.cipig.net:30060 wss://electrum2.cipig.net:30060 wss://electrum.imaginary.cash:50004 wss://bch.imaginary.cash:50004 " +
+            "wss://blackie.c3-soft.com:50004 wss://cashnode.bch.ninja:50004 wss://bch.soul-dev.com:50004 wss://bch.loping.net:50004 " +
+            "wss://electrum1.cipig.net:30061 wss://electrum2.cipig.net:30061 wss://electrum1.cipig.net:30058 wss://electrum2.cipig.net:30058; " +
+            "manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; " +
             "frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
         const val PERMISSIONS = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
     }

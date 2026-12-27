@@ -1,1 +1,1 @@
-export const WALLET_VERSION = '3.0.1';
+export const WALLET_VERSION = '3.0.2';

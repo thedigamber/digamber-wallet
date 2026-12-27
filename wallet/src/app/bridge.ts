@@ -1,4 +1,5 @@
 import { fromB64, randomBytes, toB64 } from '../core/bytes';
+import { countdown } from '../net/countdown';
 
 interface NativePort {
   postMessage(message: string): void;
@@ -13,7 +14,7 @@ declare global {
 
 type Reply = { id: string; ok: boolean; data?: Record<string, unknown>; error?: string };
 
-const waiting = new Map<string, { resolve: (r: Reply) => void; timer: number }>();
+const waiting = new Map<string, { resolve: (r: Reply) => void; stop: () => void }>();
 let listening = false;
 let linkTaker: ((url: string) => void) | null = null;
 
@@ -41,7 +42,7 @@ function listen(p: NativePort) {
     }
     const entry = reply && waiting.get(reply.id);
     if (!entry || !reply) return;
-    window.clearTimeout(entry.timer);
+    entry.stop();
     waiting.delete(reply.id);
     entry.resolve(reply);
   });
@@ -53,11 +54,11 @@ function ask(op: string, data: Record<string, unknown> = {}, timeoutMs = 120_000
   listen(p);
   const id = toB64(randomBytes(9));
   return new Promise((resolve) => {
-    const timer = window.setTimeout(() => {
+    const stop = countdown(timeoutMs, () => {
       waiting.delete(id);
       resolve({ id, ok: false, error: 'timeout' });
-    }, timeoutMs);
-    waiting.set(id, { resolve, timer });
+    });
+    waiting.set(id, { resolve, stop });
     p.postMessage(JSON.stringify({ id, op, ...data }));
   });
 }
@@ -104,6 +105,7 @@ export interface NativeCaps {
 
 const NO_CAPS: NativeCaps = { net: false, leave: false, pay: false, gpay: false, edges: false, country: null };
 let capsAsked: Promise<NativeCaps> | null = null;
+let capsMissed = 0;
 let capsKnown: NativeCaps | null = null;
 
 export function nativeCapsNow(): NativeCaps | null {
@@ -118,6 +120,7 @@ export function nativeCaps(): Promise<NativeCaps> {
   if (!capsAsked) {
     capsAsked = ask('caps', { links: linkTaker !== null }, 4000)
       .then((r) => {
+        if (r.error === 'timeout' && (capsMissed += 1) < 3) capsAsked = null;
         const d = (r.ok && r.data) || {};
         const country = typeof d.country === 'string' && /^[A-Za-z]{2}$/.test(d.country) ? d.country.toUpperCase() : null;
         return { net: d.net === true, leave: d.leave === true, pay: d.pay === true, gpay: d.gpay === true, edges: d.edges === true, country };

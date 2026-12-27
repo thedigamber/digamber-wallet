@@ -2,8 +2,11 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { olderEngines } from './older-engines';
+import coins from './src/net/electrum.json';
 
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://rpc.walletconnect.org https://verify.walletconnect.org wss://relay.walletconnect.org; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
+const LINES = [...new Set(Object.values(coins).flatMap((c) => c.wss))].map((h) => `wss://${h}`);
+const OUTSIDE = ['https://rpc.walletconnect.org', 'https://verify.walletconnect.org', 'wss://relay.walletconnect.org', ...LINES].join(' ');
+const CSP = `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${OUTSIDE}; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'`;
 
 function pagePolicy(): Plugin {
   return {

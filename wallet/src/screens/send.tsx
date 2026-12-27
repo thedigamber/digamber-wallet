@@ -16,7 +16,7 @@ import { useNav } from '../app/nav';
 import { useWallet } from '../app/store';
 import { AssetIcon, NetBadge, needsBadge } from '../ui/asset-icon';
 import { IconBack, IconClose, IconExternal, IconFlip, IconPaste, IconScan, IconSearch } from '../ui/icons';
-import { Button, Detail, HoldButton, IconButton, Notice, Sheet, Spinner, Tag, cx } from '../ui/kit';
+import { Button, Detail, HoldButton, IconButton, Notice, Sheet, SheetFoot, Spinner, Tag, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { ScanSheet } from './scan';
 
@@ -610,7 +610,7 @@ function ReviewSheet({ plan, onClose, onConfirm, sending, error }: { plan: SendP
   const n = plan ? mustNetwork(plan.asset.net) : null;
   const usd = plan ? h.priceOf(plan.asset) : null;
   return (
-    <Sheet open={Boolean(plan)} onClose={onClose} title="Review" busy={sending}>
+    <Sheet open={Boolean(plan)} onClose={onClose} title="Review" busy={sending} flush>
       {plan && n && (
         <div>
           <div className="flex flex-col items-center pb-5 pt-1 text-center">
@@ -649,9 +649,11 @@ function ReviewSheet({ plan, onClose, onConfirm, sending, error }: { plan: SendP
               {error}
             </Notice>
           )}
-          <HoldButton className="mt-5" loading={sending} busyText="Sending" onDone={onConfirm}>
-            Hold to send
-          </HoldButton>
+          <SheetFoot>
+            <HoldButton loading={sending} busyText="Sending" onDone={onConfirm}>
+              Hold to send
+            </HoldButton>
+          </SheetFoot>
         </div>
       )}
     </Sheet>

@@ -15,7 +15,7 @@ import { AssetIcon } from '../ui/asset-icon';
 import { VAULT_FALLBACK, VaultMark } from '../ui/brand';
 import { CodeField, CodeGroup, aboutCode, sealPause, type SealState } from '../ui/code-seal';
 import { IconChevron, IconFlip, IconSwap } from '../ui/icons';
-import { Button, Detail, Field, HoldButton, Notice, Page, Sheet, Spinner } from '../ui/kit';
+import { Button, Detail, Field, HoldButton, Notice, Page, Sheet, SheetFoot, Spinner } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { FeeText, Sent, useSettleRefresh } from './send';
 
@@ -383,6 +383,7 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
         }}
         title={dir === 'in' ? 'Move to your wallet' : 'Move to your Vault'}
         busy={busy}
+        flush
       >
         <p className="pt-1 text-center text-[32px] font-semibold tracking-[-0.03em] tnum">
           {raw ? formatAmount(raw, 18, { stable: true }) : '0.00'} <span className="text-[20px] font-medium text-ink-3">USDT</span>
@@ -422,9 +423,11 @@ export function Transfer({ initial }: { initial?: 'in' | 'out' }) {
             {error}
           </Notice>
         )}
-        <HoldButton className="mt-5" loading={busy} disabled={!codesReady} busyText="Moving" onDone={dir === 'in' ? moveIn : moveOut}>
-          Hold to move
-        </HoldButton>
+        <SheetFoot>
+          <HoldButton loading={busy} disabled={!codesReady} busyText="Moving" onDone={dir === 'in' ? moveIn : moveOut}>
+            Hold to move
+          </HoldButton>
+        </SheetFoot>
       </Sheet>
     </Page>
   );

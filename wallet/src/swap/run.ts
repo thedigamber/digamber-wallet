@@ -50,7 +50,7 @@ function enough(o: { ask: SwapAsk; balance: bigint; native: bigint; feeMax: bigi
 }
 
 async function payDraft(ask: SwapAsk, balance: bigint, to: string, amount: bigint, extra: { memo?: string | null; note?: string | null }): Promise<Draft> {
-  const plan = await planSend({ asset: ask.from, from: ask.sender, to, amount, allowGasless: true, memo: extra.memo ?? null, note: extra.note ?? null });
+  const plan = await planSend({ asset: ask.from, from: ask.sender, to, amount, allowGasless: false, memo: extra.memo ?? null, note: extra.note ?? null });
   checkPlan(plan, balance);
   return {
     fee: plan.fee,

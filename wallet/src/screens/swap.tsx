@@ -22,7 +22,7 @@ import type { SwapNote } from '../swap/follow';
 import { AssetIcon } from '../ui/asset-icon';
 import { EndingNote } from '../ui/ending';
 import { IconCheck, IconChevron, IconDown, IconExternal, IconFlip, IconPaste, IconRefresh, IconSliders, IconSwap } from '../ui/icons';
-import { Button, Check, Detail, HoldButton, IconButton, Notice, Page, Segmented, Sheet, Skeleton, Spinner, cx } from '../ui/kit';
+import { Button, Check, Detail, HoldButton, IconButton, Notice, Page, Segmented, Sheet, SheetFoot, Skeleton, Spinner, cx } from '../ui/kit';
 import { haptic, spring } from '../ui/motion';
 import { CoinPicker } from './coin-picker';
 import { useSettleRefresh } from './send';
@@ -655,11 +655,11 @@ export function SwapDesk({ start, onDone, keep }: { start: SwapStart; onDone?: (
               </div>
             )}
             {review && !preparing && (
-              <div className={cx('-mx-5 mt-2 bg-sheet px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-3', !(loss !== null && loss > 10) && 'sticky bottom-0 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-sheet before:to-transparent')}>
+              <SheetFoot stay={!(loss !== null && loss > 10)}>
                 <HoldButton loading={step !== null} busyText={step ? STEP_TEXT[step] : 'Sending'} disabled={loss !== null && loss > 10 && !agree} onDone={confirm}>
                   Hold to swap
                 </HoldButton>
-              </div>
+              </SheetFoot>
             )}
           </div>
         )}
@@ -775,7 +775,7 @@ function ReviewBody({ review, from, to, recipient, goesToVault, money, nativePri
         <Detail label="Arrives at">
           <span className={cx(!goesToVault && 'mono-addr text-[13.5px]')}>{goesToVault ? 'Your Digamber Vault' : shortAddress(recipient, 10, 8)}</span>
         </Detail>
-        <Detail label="Network fee">{fee.gasless ? <span className="text-up">Free, paid by Digamber</span> : fee.max === 0n ? <span className="text-up">None</span> : line(fee.typical)}</Detail>
+        <Detail label="Network fee">{fee.max === 0n ? <span className="text-up">None</span> : line(fee.typical)}</Detail>
         {toll > 0n && <Detail label="Provider’s extra fee">{line(toll)}</Detail>}
       </div>
       {offer.route === 'deposit' && (

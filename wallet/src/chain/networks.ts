@@ -23,7 +23,7 @@ interface Base {
 export interface EvmNetwork extends Base {
   family: 'evm';
   chainId: number;
-  l1Fee?: 'op' | 'scroll';
+  l1Fee?: 'op' | 'scroll' | 'morph';
   legacyGas?: boolean;
   multicall: string;
   added?: 'list' | 'own';
@@ -158,7 +158,7 @@ export const NETWORKS: Network[] = [
   evm(1284, 'Moonbeam', 'GLMR', 'Glimmer', 'https://moonscan.io', 37, 'coingecko:moonbeam', { tw: 'moonbeam', llama: 'moonbeam' }),
   evm(1088, 'Metis', 'METIS', 'Metis', 'https://explorer.metis.io', 38, 'coingecko:metis-token', { llama: 'metis' }),
   evm(34443, 'Mode', 'ETH', 'Ether', 'https://modescan.io', 39, ETH_PRICE, { llama: 'mode', l1Fee: 'op' }),
-  evm(169, 'Manta Pacific', 'ETH', 'Ether', 'https://pacific-explorer.manta.network', 40, ETH_PRICE, { tw: 'manta', llama: 'manta' }),
+  evm(169, 'Manta Pacific', 'ETH', 'Ether', 'https://pacific-explorer.manta.network', 40, ETH_PRICE, { tw: 'manta', llama: 'manta', l1Fee: 'op' }),
   evm(7777777, 'Zora', 'ETH', 'Ether', 'https://explorer.zora.energy', 41, ETH_PRICE, { llama: 'zora', l1Fee: 'op' }),
   evm(167000, 'Taiko', 'ETH', 'Ether', 'https://taikoscan.io', 42, ETH_PRICE, { llama: 'taiko' }),
   evm(57073, 'Ink', 'ETH', 'Ether', 'https://explorer.inkonchain.com', 43, ETH_PRICE, { llama: 'ink', l1Fee: 'op' }),
@@ -234,17 +234,17 @@ export const NETWORKS: Network[] = [
   cosmos('nym', 'nyx', 'Nym', 'NYM', 'Nym', 6, 'n', 118, 'unym', 0.025, 'https://www.mintscan.io/nyx', 'nym', 102),
   cosmos('kuji', 'kaiyo-1', 'Kujira', 'KUJI', 'Kujira', 6, 'kujira', 118, 'ukuji', 0.0051, 'https://staking-explorer.com', 'kujira', 103, { paths: { tx: '/transaction.php?chain=kujira&tx={}', addr: '/account.php?chain=kujira&addr={}' } }),
   evm(4663, 'Robinhood Chain', 'ETH', 'Ether', 'https://robinhoodchain.blockscout.com', 51, ETH_PRICE, { llama: 'robinhood' }),
-  evm(196, 'X Layer', 'OKB', 'OKB', 'https://www.oklink.com/xlayer', 51.1, 'coingecko:okb', { llama: 'xlayer' }),
-  evm(4326, 'MegaETH', 'ETH', 'Ether', 'https://mega.etherscan.io', 51.2, ETH_PRICE, { llama: 'megaeth' }),
+  evm(196, 'X Layer', 'OKB', 'OKB', 'https://www.oklink.com/xlayer', 51.1, 'coingecko:okb', { llama: 'xlayer', l1Fee: 'op' }),
+  evm(4326, 'MegaETH', 'ETH', 'Ether', 'https://mega.etherscan.io', 51.2, ETH_PRICE, { llama: 'megaeth', l1Fee: 'op' }),
   evm(5042, 'Arc', 'USDC', 'USDC', 'https://explorer.arc.io', 51.3, 'coingecko:usd-coin', { llama: 'arc' }),
   evm(988, 'Stable', 'USDT0', 'USDT0', 'https://stablescan.xyz', 51.4, 'coingecko:tether', { llama: 'stable' }),
-  evm(747474, 'Katana', 'ETH', 'Ether', 'https://katanascan.com', 51.5, ETH_PRICE, { llama: 'katana' }),
+  evm(747474, 'Katana', 'ETH', 'Ether', 'https://katanascan.com', 51.5, ETH_PRICE, { llama: 'katana', l1Fee: 'op' }),
   evm(98866, 'Plume', 'PLUME', 'Plume', 'https://explorer.plume.org', 51.6, 'coingecko:plume', { llama: 'plume_mainnet' }),
   evm(252, 'Fraxtal', 'FRAX', 'Frax', 'https://fraxscan.com', 51.7, 'coingecko:frax-share', { llama: 'fraxtal', l1Fee: 'op' }),
-  evm(2818, 'Morph', 'ETH', 'Ether', 'https://explorer.morphl2.io', 51.8, ETH_PRICE, { llama: 'morph' }),
+  evm(2818, 'Morph', 'ETH', 'Ether', 'https://explorer.morphl2.io', 51.8, ETH_PRICE, { llama: 'morph', l1Fee: 'morph' }),
   evm(5031, 'Somnia', 'SOMI', 'Somnia', 'https://explorer.somnia.network', 51.9, 'coingecko:somnia', { llama: 'somnia', multicall: '0x5e44F178E8cF9B2F5409B6f18ce936aB817C5a11' }),
   evm(16661, '0G', '0G', '0G', 'https://chainscan.0g.ai', 52, 'coingecko:zero-gravity', { llama: '0g' }),
-  evm(43111, 'Hemi', 'ETH', 'Ether', 'https://explorer.hemi.xyz', 52.1, ETH_PRICE, { llama: 'hemi' }),
+  evm(43111, 'Hemi', 'ETH', 'Ether', 'https://explorer.hemi.xyz', 52.1, ETH_PRICE, { llama: 'hemi', l1Fee: 'op' }),
   evm(42793, 'Etherlink', 'XTZ', 'Tez', 'https://explorer.etherlink.com', 52.2, 'coingecko:tezos', { llama: 'etlk' }),
   evm(13371, 'Immutable zkEVM', 'IMX', 'Immutable', 'https://explorer.immutable.com', 52.3, 'coingecko:immutable-x', { llama: 'imx', multicall: '0x236bdA4589e44e6850f5aC6a74BfCa398a86c6c0' }),
   evm(14, 'Flare', 'FLR', 'Flare', 'https://flare-explorer.flare.network', 52.4, 'coingecko:flare-networks', { llama: 'flare' }),

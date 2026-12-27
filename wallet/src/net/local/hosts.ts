@@ -29,10 +29,51 @@ export class Resting {
     this.until.delete(url);
   }
 
+  tired(url: string): boolean {
+    return (this.until.get(url) ?? 0) > Date.now();
+  }
+
   order(urls: string[]): string[] {
     if (urls.length < 2 || !this.until.size) return urls;
     const now = Date.now();
     const tired = urls.filter((u) => (this.until.get(u) ?? 0) > now);
     return tired.length ? [...urls.filter((u) => !tired.includes(u)), ...tired] : urls;
   }
+}
+
+export const SLOW_MS = 300_000;
+
+export function inTurn<I, T>(list: I[], attempt: (item: I) => Promise<T | null>, patience: number): Promise<{ value: T | null; slow: I[] }> {
+  return new Promise((done) => {
+    const open = new Set<I>();
+    let next = 0;
+    let over = false;
+    let timer = 0;
+    const finish = (value: T | null) => {
+      over = true;
+      window.clearTimeout(timer);
+      done({ value, slow: [...open] });
+    };
+    const start = () => {
+      window.clearTimeout(timer);
+      if (over) return;
+      if (next >= list.length) {
+        if (!open.size) finish(null);
+        return;
+      }
+      const item = list[next];
+      next += 1;
+      open.add(item);
+      if (patience && next < list.length) timer = window.setTimeout(start, patience);
+      attempt(item)
+        .catch(() => null)
+        .then((value) => {
+          if (over) return;
+          open.delete(item);
+          if (value) finish(value);
+          else start();
+        });
+    };
+    start();
+  });
 }

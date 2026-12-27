@@ -8,7 +8,10 @@ import { SendError, type FeeQuote, type SendPlan } from './types';
 const ORACLES: Record<NonNullable<EvmNetwork['l1Fee']>, string> = {
   op: '0x420000000000000000000000000000000000000F',
   scroll: '0x5300000000000000000000000000000000000002',
+  morph: '0x530000000000000000000000000000000000000f',
 };
+const PLAIN_GAS = 21000n;
+const PLAIN: ReadonlySet<number> = new Set([1, 56, 137, 43114]);
 const oracle = new Interface(['function getL1Fee(bytes _data) view returns (uint256)']);
 
 const multicall = new Interface([
@@ -130,15 +133,12 @@ function baseRequest(asset: Asset, chainId: number, from: string, to: string, am
 
 async function estimateGas(asset: Asset, chainId: number, req: TransactionRequest, to: string): Promise<bigint> {
   const p = provider(chainId);
-  if (!asset.address) {
+  if (!asset.address && PLAIN.has(chainId)) {
     const code = await p.getCode(to);
-    if (!code || code === '0x') {
-      const n = net(chainId);
-      if (!n.l1Fee && !['42161', '324', '2741', '5000', '33139'].includes(n.id)) return 21000n;
-    }
+    if (!code || code === '0x') return PLAIN_GAS;
   }
   const est = await p.estimateGas({ from: req.from, to: req.to, value: req.value, data: req.data });
-  return (est * 125n) / 100n;
+  return !asset.address && est <= PLAIN_GAS ? PLAIN_GAS : (est * 125n) / 100n;
 }
 
 async function l1Fee(n: EvmNetwork, req: TransactionRequest): Promise<bigint> {
@@ -178,10 +178,21 @@ async function baseFeeNow(p: JsonRpcProvider): Promise<bigint | null> {
   return typeof b?.baseFeePerGas === 'string' && /^0x[0-9a-f]+$/i.test(b.baseFeePerGas) ? BigInt(b.baseFeePerGas) : null;
 }
 
+const NEW_ON_FILECOIN = /get nonce from mpool|actor not found|resolution lookup failed/i;
+
+async function nextNonce(p: JsonRpcProvider, n: EvmNetwork, from: string): Promise<number> {
+  try {
+    return await p.getTransactionCount(from, 'pending');
+  } catch (err) {
+    if (n.chainId === 314 && NEW_ON_FILECOIN.test(err instanceof Error ? err.message : '')) return 0;
+    throw err;
+  }
+}
+
 async function priced(n: EvmNetwork, base: TransactionRequest, gasLimit: bigint): Promise<{ request: TransactionRequest; fee: FeeQuote }> {
   const p = provider(n.chainId);
   const [nonce, baseFee, gasPriceHex, tipHex] = await Promise.all([
-    p.getTransactionCount(base.from as string, 'pending'),
+    nextNonce(p, n, base.from as string),
     baseFeeNow(p),
     p.send('eth_gasPrice', []) as Promise<string>,
     n.legacyGas ? Promise.resolve(null) : (p.send('eth_maxPriorityFeePerGas', []) as Promise<string>).catch(() => null),

@@ -100,7 +100,7 @@ export async function maxSendable(opts: { asset: Asset; from: string; to: string
     }
   }
   const probe = await planSend({ asset: opts.asset, from: opts.from, to: opts.to, amount: 1n, allowGasless: false });
-  const left = opts.balance - probe.fee.max;
+  const left = opts.balance - (n.family === 'evm' ? (probe.fee.max * 9n) / 8n : probe.fee.max);
   return left > 0n ? left : 0n;
 }
 

@@ -1,7 +1,7 @@
 import { out } from '../out';
 import { json } from '../api';
 import table from '../evm-rpc.json';
-import { Resting, anyLimited } from './hosts';
+import { Resting, SLOW_MS, anyLimited, inTurn } from './hosts';
 
 const RPC = table as Record<string, string[]>;
 const resting = new Resting();
@@ -26,6 +26,7 @@ const READ = new Set([
 ]);
 
 const MAX_BATCH = 20;
+const PATIENCE_MS = 3000;
 const MAX_PARAMS_CHARS = 140000;
 const NO_ANSWER = 'The network did not answer. Try again.';
 
@@ -79,19 +80,24 @@ async function post(url: string, payload: unknown, open = false): Promise<unknow
 
 async function forward(urls: string[], payload: unknown, open = false): Promise<unknown> {
   let last: unknown = null;
-  for (const url of resting.order(urls)) {
+  const sends = (Array.isArray(payload) ? payload : [payload]).some((c) => (c as Call | null)?.method === 'eth_sendRawTransaction');
+  const attempt = async (url: string): Promise<object | null> => {
     try {
       const data = await post(url, payload, open);
       if (Array.isArray(payload) && !Array.isArray(data)) throw new Error('bad batch reply');
-      if (!Array.isArray(payload) && (!data || typeof data !== 'object' || Array.isArray(data))) throw new Error('bad reply');
+      if (!data || typeof data !== 'object' || (!Array.isArray(payload) && Array.isArray(data))) throw new Error('bad reply');
       if (anyLimited(data)) throw new Error('limited');
       resting.wake(url);
       return data;
     } catch (err) {
       last = err;
       resting.rest(url, 60_000);
+      return null;
     }
-  }
+  };
+  const { value, slow } = await inTurn(resting.order(urls), attempt, sends ? 0 : PATIENCE_MS);
+  for (const url of slow) resting.rest(url, SLOW_MS);
+  if (value) return value;
   throw last instanceof Error ? last : new Error('no upstream');
 }
 

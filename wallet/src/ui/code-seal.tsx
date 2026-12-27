@@ -74,7 +74,9 @@ function reveal(group: HTMLElement, row: HTMLElement) {
   const seen = window.visualViewport?.height ?? window.innerHeight;
   const inner = port ? port.getBoundingClientRect() : null;
   const top = inner ? inner.top : 68;
-  const bottom = inner ? Math.min(inner.bottom, seen) : seen - (window.innerWidth < 1024 && seen > window.innerHeight * 0.75 ? 92 : 12);
+  const foot = port?.querySelector<HTMLElement>('[data-foot]');
+  const cover = foot && getComputedStyle(foot).position === 'sticky' ? foot.getBoundingClientRect().top : Infinity;
+  const bottom = inner ? Math.min(inner.bottom, cover, seen) : seen - (window.innerWidth < 1024 && seen > window.innerHeight * 0.75 ? 92 : 12);
   const g = group.getBoundingClientRect();
   const r = row.getBoundingClientRect();
   const low = r.bottom + (group === row ? 12 : 34) - bottom;

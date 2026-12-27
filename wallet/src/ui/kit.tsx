@@ -691,10 +691,16 @@ function SheetBody({ onClose, title, children, busy, hideTitle, flush }: { onClo
             </button>
           </div>
         </div>
-        <div className={cx('scroll px-5 pt-2', !flush && 'pb-[calc(env(safe-area-inset-bottom)+20px)]')}>{children}</div>
+        <div className={cx('scroll px-5 pt-2', flush ? 'scroll-pb-[152px]' : 'pb-[calc(env(safe-area-inset-bottom)+20px)]')}>{children}</div>
       </motion.div>
     </div>
   );
+}
+
+const FOOT = '[@media(min-height:520px)]:sticky bottom-0 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-sheet before:to-transparent';
+
+export function SheetFoot({ children, stay = true }: { children: React.ReactNode; stay?: boolean }) {
+  return <div data-foot className={cx('relative -mx-5 mt-2 bg-sheet px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-3', stay && FOOT)}>{children}</div>;
 }
 
 type ToastTone = 'default' | 'success' | 'error';

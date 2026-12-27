@@ -145,7 +145,7 @@ interface RelayQuote {
 function relayToken(a: Asset): string {
   if (a.address) return a.address;
   if (a.net === 'sol') return SOL_NATIVE;
-  if (a.net === 'btc') return 'bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8';
+  if (a.net === 'btc') return 'bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8';
   if (a.net === 'tron') return TRX_NATIVE;
   return EVM_ZERO;
 }
